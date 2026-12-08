@@ -20,6 +20,8 @@ from typing import Iterable, Optional
 
 from supervisor.registro import RegistroAquisicao
 
+# Esquema da tabela. A chave primaria composta (sessao, ciclo) e a identidade
+# da aquisicao; os CHECK repetem as faixas do contrato como ultima defesa.
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS aquisicoes (
     sessao          TEXT    NOT NULL,
@@ -35,6 +37,7 @@ CREATE TABLE IF NOT EXISTS aquisicoes (
 );
 """
 
+# Ordem das colunas usada em todo INSERT e SELECT deste modulo.
 COLUNAS = (
     "sessao",
     "ciclo",
@@ -56,6 +59,8 @@ class RegistroConflitante(ValueError):
     """
 
 
+# ABC + @abstractmethod: classe abstrata em Python. Nao pode ser instanciada,
+# e toda implementacao e obrigada a definir os quatro metodos.
 class RepositorioHistorico(ABC):
     """Contrato do repositorio, em linguagem de dominio."""
 
@@ -80,6 +85,8 @@ class RepositorioHistorico(ABC):
         """Sessoes presentes no historico, da mais recente para a mais antiga."""
 
 
+# Campos que precisam ser iguais para dois registros com a mesma chave serem
+# "a mesma aquisicao" (repeticao inofensiva) e nao um conflito.
 def _comparaveis(registro: RegistroAquisicao) -> tuple:
     return (
         registro.timestamp,
@@ -117,19 +124,22 @@ class RepositorioMemoria(RepositorioHistorico):
             if sessao is None or registro.sessao == sessao
         ]
         selecionados.sort(key=lambda registro: registro.chave)
+        # limite = quantos registros do FIM manter (os mais novos). limite=0
+        # devolve lista vazia; None devolve tudo.
         if limite is not None:
-            selecionados = selecionados[-limite:]
+            selecionados = selecionados[-limite:] if limite > 0 else []
         return selecionados
 
     def contar(self) -> int:
         return len(self._registros)
 
+    # Ordem de gravacao invertida: a sessao gravada por ultimo vem primeiro.
     def sessoes(self) -> list[str]:
-        vistas: list[str] = []
-        for registro in self._registros.values():
-            if registro.sessao not in vistas:
-                vistas.append(registro.sessao)
-        return list(reversed(vistas))
+        # dict preserva a ordem de insercao: guarda a ULTIMA posicao de cada sessao.
+        ultima: dict[str, int] = {}
+        for posicao, registro in enumerate(self._registros.values()):
+            ultima[registro.sessao] = posicao
+        return sorted(ultima, key=ultima.__getitem__, reverse=True)
 
 
 class RepositorioSQLite(RepositorioHistorico):
@@ -141,6 +151,8 @@ class RepositorioSQLite(RepositorioHistorico):
             with conexao:
                 conexao.executescript(ESQUEMA)
 
+    # Uma conexao curta por operacao, fechada com closing(): a tela do
+    # Streamlit roda o script inteiro a cada atualizacao e nao guarda conexao.
     def _conectar(self) -> sqlite3.Connection:
         return sqlite3.connect(self._caminho)
 
@@ -193,23 +205,29 @@ class RepositorioSQLite(RepositorioHistorico):
         with closing(self._conectar()) as conexao:
             linhas = conexao.execute(consulta, parametros).fetchall()
         registros = [_do_banco(linha) for linha in linhas]
+        # Mesma regra da versao em memoria: limite=0 -> vazio, None -> tudo.
         if limite is not None:
-            registros = registros[-limite:]
+            registros = registros[-limite:] if limite > 0 else []
         return registros
 
     def contar(self) -> int:
         with closing(self._conectar()) as conexao:
             return int(conexao.execute("SELECT COUNT(*) FROM aquisicoes").fetchone()[0])
 
+    # Mais recente primeiro pela ORDEM DE GRAVACAO (rowid), igual a versao em
+    # memoria. Ordenar pelo maior ciclo poria uma sessao antiga e longa na
+    # frente da sessao nova que acabou de comecar depois de um reinicio.
     def sessoes(self) -> list[str]:
         with closing(self._conectar()) as conexao:
             linhas = conexao.execute(
-                "SELECT sessao, MAX(ciclo) AS ultimo FROM aquisicoes "
-                "GROUP BY sessao ORDER BY ultimo DESC"
+                "SELECT sessao FROM aquisicoes "
+                "GROUP BY sessao ORDER BY MAX(rowid) DESC"
             ).fetchall()
         return [linha[0] for linha in linhas]
 
 
+# Converte uma linha do SELECT de volta em RegistroAquisicao (que se valida
+# de novo no __post_init__: dado corrompido no banco tambem e recusado).
 def _do_banco(linha: Iterable) -> RegistroAquisicao:
     (sessao, ciclo, timestamp, nivel, temperatura, bomba, aquecedor,
      ultimo_comando, alarmes) = linha
@@ -289,6 +307,23 @@ def verificar_contrato(criar_repositorio) -> None:
     assert [r.ciclo for r in repositorio.listar()] == [1, 1], "listar deveria trazer os dois"
     assert repositorio.listar(limite=1)[0].sessao == "outra-sessao", "limite deveria pegar o fim"
     assert set(repositorio.sessoes()) == {"contrato", "outra-sessao"}, "sessoes() falhou"
+
+    # Ordem de sessoes(): a gravada por ultimo vem primeiro, mesmo que a
+    # sessao antiga tenha ciclos maiores (caso tipico de reinicio da planta).
+    antiga_longa = RegistroAquisicao(
+        sessao="contrato", ciclo=500, timestamp="2026-01-01T00:08:20Z",
+        nivel=50.0, temperatura=26.0, bomba=0.0, aquecedor=0.0,
+        ultimo_comando=0, alarmes=(),
+    )
+    assert repositorio.salvar(antiga_longa) is True
+    nova_curta = RegistroAquisicao(
+        sessao="reiniciada", ciclo=2, timestamp="2026-01-01T00:08:21Z",
+        nivel=50.0, temperatura=26.0, bomba=0.0, aquecedor=0.0,
+        ultimo_comando=0, alarmes=(),
+    )
+    assert repositorio.salvar(nova_curta) is True
+    assert repositorio.sessoes()[0] == "reiniciada", "sessoes() deveria comecar pela mais recente"
+    assert repositorio.listar(limite=0) == [], "limite=0 deveria devolver lista vazia"
 
     # Os alarmes sobrevivem a ida e volta.
     recuperada = repositorio.listar(sessao="outra-sessao")[0]

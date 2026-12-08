@@ -7,10 +7,21 @@ import json
 from typing import Any
 
 
+# Onde entra no sistema: o Streamlit le dados/telemetria.json, transforma o
+# documento num RegistroAquisicao (validando tudo de novo) e entrega o registro
+# ao repositorio, que grava no SQLite. Este modulo nao sabe nada de banco nem
+# de tela: so sabe o que e uma aquisicao valida.
+
+
+# Excecao propria: a tela captura ESTE tipo e mostra "telemetria fora do
+# contrato", sem confundir com erro de arquivo ou de banco.
 class TelemetriaInvalida(ValueError):
     """A telemetria existe mas nao cumpre o contrato."""
 
 
+# Funcoes auxiliares (o "_" no nome indica uso interno do modulo).
+# Cada uma confere um campo e devolve o valor ja convertido, ou lanca
+# TelemetriaInvalida com o nome do problema.
 def _numero_na_faixa(valor: Any, minimo: float, maximo: float) -> float:
     # type(...) in (int, float) recusa bool de proposito: True vale 1 em Python,
     # e aceitar isso deixaria passar um documento errado.
@@ -31,6 +42,9 @@ def _inteiro(valor: Any, campo: str, minimo: int) -> int:
     return valor
 
 
+# @dataclass gera __init__, __repr__ e __eq__ a partir dos campos abaixo.
+# frozen=True torna o objeto imutavel: um registro do historico nao muda
+# depois de criado (tentar atribuir um campo lanca erro).
 @dataclass(frozen=True)
 class RegistroAquisicao:
     """Uma aquisicao no historico.
@@ -53,6 +67,8 @@ class RegistroAquisicao:
     ultimo_comando: int
     alarmes: tuple[str, ...] = field(default=())
 
+    # __post_init__ roda logo depois do __init__ gerado pelo dataclass: e aqui
+    # que mora a invariante. Objeto invalido nao chega a existir.
     def __post_init__(self) -> None:
         if not self.sessao:
             raise TelemetriaInvalida("sessao nao pode ser vazia")
@@ -65,13 +81,17 @@ class RegistroAquisicao:
         if type(self.ultimo_comando) is not int or self.ultimo_comando < 0:
             raise TelemetriaInvalida("ultimo_comando deve ser inteiro >= 0")
 
+    # @property: acessado como atributo (registro.chave), sem parenteses.
     @property
     def chave(self) -> tuple[str, int]:
         return (self.sessao, self.ciclo)
 
+    # Formato da coluna "alarmes" no banco: codigos separados por virgula.
     def alarmes_em_texto(self) -> str:
         return ",".join(self.alarmes)
 
+    # @classmethod: "construtor alternativo". Recebe a classe (cls) e devolve
+    # um objeto novo a partir do dicionario lido do JSON.
     @classmethod
     def da_telemetria(cls, documento: Any) -> "RegistroAquisicao":
         """Constroi o registro a partir de telemetria.json ja carregada.
@@ -86,13 +106,27 @@ class RegistroAquisicao:
         if not isinstance(leituras, list) or not leituras:
             raise TelemetriaInvalida("telemetria sem leituras")
 
+        # Mesmas regras de significado que o controlador aplica: so status
+        # "operando" e medicao atual, e cada grandeza aparece uma vez so
+        # (duas leituras de nivel deixariam o historico sem saber qual vale).
         por_tipo: dict[str, float] = {}
+        tags: set[str] = set()
         for leitura in leituras:
             if not isinstance(leitura, dict):
                 raise TelemetriaInvalida("cada leitura deve ser objeto JSON")
             tipo = _texto(leitura.get("tipo"), "tipo")
-            _texto(leitura.get("tag"), "tag")
+            tag = _texto(leitura.get("tag"), "tag")
             unidade = _texto(leitura.get("unidade"), "unidade")
+            status = _texto(leitura.get("status"), "status")
+            if status != "operando":
+                raise TelemetriaInvalida(
+                    f"leitura {tag} com status '{status}': so 'operando' e medicao atual"
+                )
+            if tipo in por_tipo:
+                raise TelemetriaInvalida(f"grandeza repetida nas leituras: {tipo}")
+            if tag in tags:
+                raise TelemetriaInvalida(f"tag repetida nas leituras: {tag}")
+            tags.add(tag)
             esperada = {"nivel": "%", "temperatura": "C"}.get(tipo)
             if esperada is None:
                 raise TelemetriaInvalida(f"tipo de grandeza desconhecido: {tipo}")
@@ -110,14 +144,17 @@ class RegistroAquisicao:
         if not isinstance(atuadores, dict) or set(atuadores) != {"bomba", "aquecedor"}:
             raise TelemetriaInvalida("atuadores deve conter somente bomba e aquecedor")
 
-        alarmes = documento.get("alarmes", [])
+        # "alarmes" e obrigatorio no contrato da telemetria, e cada item precisa
+        # ser objeto com "codigo". Alarme malformado recusa a telemetria: um
+        # alarme nao pode sumir do historico em silencio.
+        if "alarmes" not in documento:
+            raise TelemetriaInvalida("telemetria sem o campo obrigatorio 'alarmes'")
+        alarmes = documento["alarmes"]
         if not isinstance(alarmes, list):
             raise TelemetriaInvalida("alarmes deve ser lista")
-        codigos = tuple(
-            _texto(alarme.get("codigo"), "codigo")
-            for alarme in alarmes
-            if isinstance(alarme, dict)
-        )
+        if not all(isinstance(alarme, dict) for alarme in alarmes):
+            raise TelemetriaInvalida("cada alarme deve ser objeto JSON")
+        codigos = tuple(_texto(alarme.get("codigo"), "codigo") for alarme in alarmes)
 
         return cls(
             sessao=_texto(documento.get("sessao"), "sessao"),
@@ -139,8 +176,15 @@ def carregar_telemetria(caminho) -> dict:
     quando o texto nao e JSON. As duas causas sao diferentes e a tela mostra
     mensagens diferentes para cada uma.
     """
-    texto = caminho.read_text(encoding="utf-8")
+    # Bytes que nao sao UTF-8 e aninhamento profundo demais tambem viram
+    # TelemetriaInvalida: a tela mostra a mensagem em vez de quebrar.
+    try:
+        texto = caminho.read_text(encoding="utf-8")
+    except UnicodeDecodeError as erro:
+        raise TelemetriaInvalida(f"telemetria nao e texto UTF-8: {erro}") from erro
     try:
         return json.loads(texto)
     except json.JSONDecodeError as erro:
         raise TelemetriaInvalida(f"telemetria nao e JSON valido: {erro}") from erro
+    except RecursionError as erro:
+        raise TelemetriaInvalida("telemetria com aninhamento profundo demais") from erro
