@@ -52,6 +52,7 @@ Legenda dos arquivos de teste:
 | ida e volta | 7 | C | 5 instantes, incluindo 2000-02-29 e 2038 | texto idêntico ao original | aR |
 | calendário | 7 | F | fevereiro de 2024 contra 2023 | 29 dias contra 28 | aR |
 | `interpretarInstanteUtc` | 6 | X | 10 formatos fora do contrato | `invalid_argument` | aR |
+| `interpretarInstanteUtc` | 6 | X | data inexistente (31/02, 29/02/2023), campos sem zero, espaço antes e lixo depois do `Z`, segundo 60 | `invalid_argument` (verificação de ida e volta) | aR |
 | `RelogioFixo` | 7 | C | `definir()` e leitura pela interface | devolve o instante configurado | aR |
 
 ## Json — subconjunto do contrato
@@ -66,6 +67,9 @@ Legenda dos arquivos de teste:
 | `Json::analisar` | 6 | X | 10 formas inválidas (`{`, vazio, vírgula sobrando, `1 2`, aspas simples, texto sem fim) | lança `ErroJson` | aJ |
 | `Json::em` | 6 | X | campo ausente, tipo errado | lança `ErroJson` | aJ |
 | `Json::analisar` | 5 | C | escape `\n`, UTF-8 cru e escape `\u` | texto decodificado | aJ |
+| `Json::analisar` | 6 | X | zero à esquerda (`01`, `-01`), quebra de linha crua em texto, chave repetida | `ErroJson` | aJ |
+| `Json::analisar` | 6 | X | 200 mil `[` (aninhamento) | `ErroJson` sem derrubar o processo (limite 64) | aJ |
+| `Json::comoInteiro` | 6 | X | `99999999999999999999` | `ErroJson` (fora de 64 bits) | aJ |
 
 ## Politica (Strategy)
 
@@ -82,6 +86,7 @@ Legenda dos arquivos de teste:
 | `PoliticaProporcional` | 3 | F | erro negativo | satura em 0 %, nunca negativo | aP |
 | `PoliticaProporcional` | 3 | C | mesma entrada repetida | mesma saída (sem memória) | aP |
 | construtores | 3 | X | banda invertida ou nula, ganho 0 ou negativo | lança `invalid_argument` | aP |
+| construtores | 3 | X | limite infinito, alvo NaN ou infinito | lança `invalid_argument` | aP |
 | `criarPolitica` | 4 | C | `"histerese"`, `"proporcional"` | objeto com o nome certo | aP |
 | `criarPolitica` | 4 | X | `"pid"` | lança `invalid_argument` | aP |
 | `Politica` (interface) | 3 | C | chamada pela interface | mesma decisão (polimorfismo) | aP |
@@ -103,6 +108,9 @@ Legenda dos arquivos de teste:
 | `Aquisicao::validar` | 6 | X | valor 150, valor `"50"` | recusa | aA, pR |
 | `Aquisicao::validar` | 6 | X | atuadores incompletos, extra, acima de 100 | recusa | aA, pR |
 | `Aquisicao::validar` | 2 | X | só uma grandeza | recusa (requisito de duas grandezas) | aA, pR |
+| `Aquisicao::validar` | 6 | X | `status` `falha` ou desconhecido | recusa (só `operando` é medição atual) | aA |
+| `Aquisicao::validar` | 6 | X | duas leituras de `nivel`, tag repetida | recusa (ambiguidade) | aA |
+| `Aquisicao::validar` | 6 | X/C | `motivo_seguro` fora da lista / `comando_expirado` | recusa / aceita | aA |
 | `lerAquisicao` | 6 | X | arquivo ausente | lança `ErroArquivo` | aA |
 | `lerAquisicao` | 6 | X | JSON truncado | lança `ErroJson` | aA |
 | `lerAquisicao` | 6 | C | arquivo válido depois da falha | volta a funcionar (recuperação) | aA |
@@ -124,6 +132,8 @@ Legenda dos arquivos de teste:
 | `EmissorComando::emitir` | 5 | F | ciclo novo com id pendente não confirmado | id maior que o pendente | aC |
 | `EmissorComando::emitir` | 5 | F | planta confirmou id maior (comando manual) | parte do maior | aC |
 | `EmissorComando::emitir` | 6 | C | **sessão nova** | zera contagem, emite id 1, atualiza memória | aC, pI |
+| `EmissorComando::emitir` | 5 | E | ciclo 3 com id 2 pendente | grava `id_aguardado` = 2, que sobrevive ao fim do processo | aC |
+| `EmissorComando::emitir` | 6 | F | `ultimo_comando` = maior `long long` | `runtime_error`, nenhum comando gravado | aC |
 
 ## AvaliadorAlarmes
 
@@ -162,6 +172,9 @@ Legenda dos arquivos de teste:
 | `da_telemetria` | 6 | X | valor `True` (vale 1 em Python) | recusa | pR |
 | `__post_init__` | 6 | X | construção direta inválida | recusa mesmo sem `da_telemetria` | pR |
 | `carregar_telemetria` | 6 | X | arquivo ausente contra JSON inválido | `FileNotFoundError` contra `TelemetriaInvalida` (causas distintas) | pR |
+| `carregar_telemetria` | 6 | X | bytes não UTF-8, 200 mil `[` | `TelemetriaInvalida` (a tela mostra mensagem) | pR |
+| `da_telemetria` | 6 | X | `status` `falha`, nível repetido, tag repetida | recusa | pR |
+| `da_telemetria` | 8 | X | sem `alarmes`, alarme que não é objeto, alarme sem código | recusa | pR |
 
 ## Repositório (Repository) e persistência
 
@@ -173,6 +186,7 @@ Legenda dos arquivos de teste:
 | `salvar` | 9 | X | mesma chave com outro valor | `RegistroConflitante`, nada gravado | pP |
 | `salvar` | 9 | F | mesmo ciclo em outra sessão | 2 registros (a chave é o par) | pP |
 | `listar` | 9 | C | filtro por sessão, ordenação, limite | ordem por ciclo, limite pega os recentes | pP |
+| `verificar_contrato` | 9 | C | sessão antiga com 500 ciclos e sessão nova; `limite=0` | `sessoes()` começa pela mais recente; lista vazia | pP |
 | `RepositorioSQLite` | 9 | **E** | reabrir o banco | histórico sobrevive (5 registros) | pP |
 | `RepositorioSQLite` | 9 | E | construir duas vezes | `IF NOT EXISTS` não apaga nada | pP |
 | esquema | 9 | X | `INSERT` com nível 150 | `IntegrityError` do `CHECK` | pP |
@@ -186,6 +200,9 @@ Legenda dos arquivos de teste:
 |---|---|---|---|---|---|
 | caminho completo | **10** | C | planta → controlador C++ → telemetria → entidade → SQLite | origem preservada campo a campo; 1 registro | pI |
 | confirmação | 5 | C | planta aplica o id e o controlador relê | `confirmacao.confirmado == true` | pI |
+| confirmação | 5 | E | controlador relê o mesmo ciclo | confirmação mantida, sem comando novo | pI |
+| linha de comando | 6 | X | `--intervalo abc/nan/1e300/1.5x`, `--limite-obsolescencia 10abc/abc` | código 2 com diagnóstico | pI |
+| tela | 8 | E | snapshot de 1 hora com `idade_segundos` 0 (controlador parado) | idade ≥ 3600 s, aviso de obsolescência, origem visível | pI |
 | malha fechada | 1 | C | nível cai abaixo de 45 % | bomba liga e o nível **sobe** nas leituras seguintes | pI |
 | troca de política | 3 | C | mesma aquisição, duas políticas | comandos diferentes; telemetria registra a política | pI |
 | falha e recuperação | 6 | X/E | `planta.json` corrompido | saída ≠ 0, diagnóstico no `stderr`, **telemetria anterior intacta**; recupera no ciclo seguinte | pI |

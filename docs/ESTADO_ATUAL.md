@@ -3,11 +3,34 @@
 Documento de retomada. Serve para qualquer sessão futura — este chat, um chat
 novo, ou o Claude Code — saber onde o projeto está sem reconstruir o raciocínio.
 
-**Atualizado em:** 2026-12-02 (etapas 01, 02, 03 e 04 fechadas; faltam os commits e a divisão de trabalho)
+**Atualizado em:** 2026-12-08 (revisão parte por parte com comentários para a defesa; 11 defeitos novos corrigidos — 5 a 15 em `DECISOES.md`)
 **Base do professor:** commit `35b102b` de `rafaelrezo/poo-planta-controle`
 **Fork de entrega:** `Arthur-Coder-1001/poo-planta-controle`
 
 ---
+
+## Revisão de 08/12 (branch `projeto/04-entrega`)
+
+O código foi revisado em 8 partes. Em cada parte: testes da dupla, uma sonda
+com casos fora dos testes (comparados com o PDF, o contrato e os módulos),
+comentários explicativos e, quando a sonda achou defeito, correção + teste
+novo + linha em `DECISOES.md` (seção 7) e em `AI_LOG.md`. Um commit por parte.
+
+| Parte | Módulos | Defeitos corrigidos (`DECISOES.md`) |
+|---|---|---|
+| 1 | `Medicao`, `relogio` | 5 |
+| 2 | `arquivo`, `Json` | 6 (incluía *segfault*) |
+| 3 | `Aquisicao`, telemetria | 7 |
+| 4 | políticas (Strategy) | 8 |
+| 5 | comando (Command), alarmes | 9 |
+| 6 | `Controlador`, `main` | 10, 11 |
+| 7 | `registro`, `repositorio` (Repository) | 12, 13, 14 |
+| 8 | `app.py` (Streamlit) | 15 |
+
+Arquivos do professor continuam intactos. Depois da Parte 8, no WSL com o venv
+(`requirements-dev.txt`), `make test ETAPA=03` passou inteiro (8 executáveis C++,
+57 testes Python, incluindo os de Streamlit) e `make cobertura ETAPA=03` também
+(números na tabela "Cobertura medida" abaixo).
 
 ## Como retomar
 
@@ -196,18 +219,23 @@ mesmo (`17:51:14Z`). Ciclos distintos, segundo idêntico.
 | Seção 9 do README (divisão de trabalho) | **pendente — só o aluno pode preencher** |
 | Commits e PRs das 5 branches | **pendente — só o aluno pode fazer** |
 
-**Cobertura medida** (`make cobertura ETAPA=03`):
+**Cobertura medida** (`make cobertura ETAPA=03`, WSL, 08/12, depois das Partes 1–8):
 
 | | Linhas | Ramificações | Funções |
 |---|---|---|---|
-| C++ (`controlador/`) | 90,4 % | 52,5 % | 96,7 % |
-| Python (`supervisor/`) | 93,2 % | — | — |
+| C++ (`controlador/`) | 91,0 % (854/938) | 53,3 % (1041/1954) | 96,8 % (122/126) |
+| Python (`supervisor/` + `planta/`) | 94 % (470 instruções, 116 ramos) | — | — |
 
-**`make cobertura` não roda na pasta conectada** desta sessão, porque o `gcovr`
-precisa apagar um arquivo de sondagem e apagar está bloqueado aqui. Os números
-acima foram obtidos numa cópia fora da montagem. No WSL do aluno roda
-normalmente — e ele precisa rodar, porque a demonstração exige apresentar os
-relatórios.
+Por arquivo Python: `repositorio.py` 98 %, `simulador.py` 95 %,
+`registro.py` 93 %, `app.py` 88 %. Os relatórios ficam em
+`build/relatorios/cpp/index.html` e `build/relatorios/python/index.html`. As
+ramificações C++ ficam baixas porque o gcov conta os caminhos de exceção que o
+compilador gera (ver `docs/TESTES.md`, seção 5). A demonstração exige mostrar
+esses relatórios.
+
+Para rodar no WSL sem `sudo`: `python3 -m venv --without-pip` cria o venv, o
+wheel do pip que vem com o Python do Windows (`Lib/ensurepip/_bundled`) instala
+o pip, e depois `pip install -r requirements-dev.txt`.
 
 ---
 

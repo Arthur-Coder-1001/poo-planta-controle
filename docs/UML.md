@@ -88,6 +88,7 @@ classDiagram
         +sessao string
         +cicloProcessado long long
         +idEmitido long long
+        +idAguardado long long
         +carregar(string) EstadoControlador$
         +salvar(string)
     }
