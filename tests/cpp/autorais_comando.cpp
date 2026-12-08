@@ -1,4 +1,5 @@
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 
 #include "arquivo.hpp"
@@ -151,6 +152,14 @@ int main() {
             verificar(terceiro->id() == 3,
                       "id deveria ser maior que o emitido pendente");
 
+            // MEMORIA DA CONFIRMACAO: o ciclo 3 aguardava o id 2 (o pendente
+            // antes dele). Isso fica gravado para que uma releitura do ciclo 3
+            // confira a confirmacao contra o mesmo id.
+            verificar(estado.idAguardado == 2,
+                      "o id aguardado pelo ciclo 3 deveria ser o pendente 2");
+            verificar(EstadoControlador::carregar(arquivoEstado).idAguardado == 2,
+                      "o id aguardado deveria sobreviver ao fim do processo");
+
             // FRONTEIRA: a planta confirmou um id maior do que o nosso registro
             // (comando manual por tools/enviar_comando.py). Respeita o maior.
             auto depoisDeManual = emissor.emitir(aquisicaoDe(4, 40), atuacao, estado);
@@ -190,6 +199,21 @@ int main() {
                       "sessao nova nao deveria apagar a memoria da politica");
             verificar(comMemoria.nomePolitica == "histerese",
                       "sessao nova nao deveria apagar o nome da politica");
+
+            // FRONTEIRA DE 64 BITS: ultimo_comando no maior long long nao tem
+            // sucessor. O ciclo falha com erro, sem somar 1 (estouro e
+            // comportamento indefinido) e sem gravar comando.
+            const std::string antes = lerTexto(arquivoComando);
+            EstadoControlador limite;
+            verificarLanca<std::runtime_error>(
+                [&] {
+                    emissor.emitir(
+                        aquisicaoDe(1, std::numeric_limits<long long>::max(), "s64"),
+                        atuacao, limite);
+                },
+                "ids esgotados deveriam lancar em vez de estourar");
+            verificar(lerTexto(arquivoComando) == antes,
+                      "ids esgotados nao deveriam gravar comando");
         }
 
         std::cout << "OK: Comando - formato, identidade, nao renovacao, reinicio de sessao\n";

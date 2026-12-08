@@ -72,6 +72,11 @@ make supervisor PYTHON=.venv/bin/python
 
 Para compilar sem executar: `make build`.
 
+A tela relê `telemetria.json` sozinha a cada 1 segundo
+(`@st.fragment(run_every=1.0)`, como no módulo 02 do curso): a idade, o aviso de
+obsolescência, os alarmes e o histórico acompanham a planta sem ninguém
+recarregar a página.
+
 ### Variáveis de ambiente do supervisório
 
 | Variável | Padrão | Para quê |
@@ -110,7 +115,7 @@ São **dois prazos distintos**, e eles não se confundem:
 | Prazo | Conta | Quem reage | Onde se configura |
 |---|---|---|---|
 | Timeout de atuação | **5 ciclos** sem id novo aceito | a planta zera os atuadores | `--timeout-comando` da planta |
-| Obsolescência | **10 segundos** de idade do timestamp | o controlador emite `AQUISICAO_OBSOLETA`; a tela marca o dado como antigo | `--limite-obsolescencia` |
+| Obsolescência | **10 segundos** de idade do timestamp | o controlador emite `AQUISICAO_OBSOLETA`; a tela recalcula a idade pelo próprio relógio (agora − `timestamp`) e marca o dado como antigo, mesmo com o controlador parado | `--limite-obsolescencia` |
 
 Recuperação da comunicação, sem reiniciar nada: o controlador em modo contínuo
 diagnostica a falha no `stderr` e tenta novamente no ciclo seguinte; se
@@ -148,7 +153,7 @@ números. Acrescentamos:
 | `alarmes` | lista exigida pelo contrato (`codigo`, `mensagem`, `severidade`) |
 | `atuacao_solicitada` | o que o controlador **pediu** neste ciclo, ou `null` |
 | `confirmacao` | `{confirmado, id_confirmado}` — se a planta aceitou o id anterior |
-| `idade_segundos` | idade da aquisição no instante da publicação |
+| `idade_segundos` | idade da aquisição no instante da publicação (a tela usa o maior entre este valor e a idade que ela mesma calcula) |
 | `limite_obsolescencia_segundos` | limite usado no alarme de obsolescência |
 | `politica` | nome da política ativa |
 
@@ -165,6 +170,7 @@ fim do processo, porque com `--uma-vez` o controlador morre a cada ciclo.
 | `sessao` | detectar reinício da planta |
 | `ciclo_processado` | não emitir comando novo ao reler o mesmo ciclo |
 | `id_emitido` | não repetir id, mesmo com comando pendente de confirmação |
+| `id_aguardado` | id que o ciclo processado podia confirmar; a releitura do mesmo ciclo publica a mesma confirmação |
 | `politica` | saber a que política a memória abaixo pertence |
 | `memoria_politica` | estado interno da política, como pares nome → número |
 
@@ -324,9 +330,11 @@ número (o lexema). Como a telemetria precisa "preservar a origem da aquisição
 republicar o texto original garante que `63.25` volte exatamente como `63.25`,
 sem depender de formatação de ponto flutuante.
 
-**Limitações conhecidas** do módulo: não trata pares *surrogate* em `\u`; não
-valida zeros à esquerda como o JSON estrito; e não impõe limite de
-profundidade de aninhamento. Nenhuma delas é alcançada pelo contrato.
+**Limitação conhecida** do módulo: não trata pares *surrogate* em `\u`, o
+que o contrato não alcança. Desde a revisão de 08/12 ele recusa zero à
+esquerda, caractere de controle cru dentro de texto, chave repetida e inteiro
+além de 64 bits, e limita o aninhamento a 64 níveis (antes, 200 mil `[`
+derrubavam o controlador).
 
 ---
 
@@ -337,8 +345,9 @@ make test ETAPA=03 PYTHON=.venv/bin/python
 make cobertura ETAPA=03 PYTHON=.venv/bin/python
 ```
 
-Resultado atual: **54 testes, 8 executáveis autorais C++ e 35 casos autorais
-Python**, todos passando.
+Resultado atual (08/12): **60 testes, 8 executáveis autorais C++ e 41 casos
+autorais Python**, todos passando. As etapas anteriores continuam passando:
+`ETAPA=00` (53 testes), `01` (56) e `02` (58).
 
 A matriz de casos (objeto, requisito, caso, resultado esperado, teste, lacuna)
 está em [`docs/MATRIZ_TESTES.md`](docs/MATRIZ_TESTES.md).
@@ -347,20 +356,31 @@ está em [`docs/MATRIZ_TESTES.md`](docs/MATRIZ_TESTES.md).
 
 | | Linhas | Ramificações | Funções |
 |---|---|---|---|
-| C++ (`controlador/`) | **90,4 %** | 52,5 % | 96,7 % |
-| Python (`supervisor/`) | **93,2 %** | — | — |
+| C++ (`controlador/`) | **91,0 %** (854/938) | 53,3 % | 96,8 % |
+| Python (`supervisor/`) | **94,5 %** (345/365) | 89,5 % (77/86) | — |
+
+Os números de C++ são do g++ 15, o mesmo compilador da CI (`ubuntu-latest`,
+hoje Ubuntu 26.04 com g++ 15.2), e a CI mediu exatamente esses valores.
+Numa cópia limpa compilada com o g++ 13 a medição dá 91,2 % das linhas e
+53,4 % das ramificações, porque cada compilador gera ramos e linhas um pouco
+diferentes.
+
+O total Python que o `coverage` imprime (94 %) inclui a planta do professor;
+a linha acima conta só o código autoral, porque o enunciado proíbe usar a
+planta como evidência.
 
 Relatórios: `build/relatorios/cpp/index.html` e
 `build/relatorios/python/index.html`.
 
 Cobertura mede execução, não correção: uma linha executada por um teste que não
 verifica o resultado conta igual. As lacunas e suas justificativas estão na
-matriz; as principais são `main.cpp` (63,4 % — o laço contínuo e a interpretação
-de argumentos não são exercitados pelos testes, que usam `--uma-vez`) e os
-ramos de erro de escrita em `arquivo.cpp` (80,8 % — exigiriam simular disco
-cheio ou permissão negada).
+matriz; as principais são `main.cpp` (75,8 % — o laço contínuo não é
+exercitado pelos testes, que usam `--uma-vez`; a leitura dos argumentos tem
+teste de recusa desde 08/12), os ramos de erro de escrita em `arquivo.cpp`
+(86,2 % — exigiriam simular disco cheio ou permissão negada) e
+`supervisor/app.py` (90 % — mensagens de erro da tela e histórico vazio).
 
-A baixa cobertura de ramificações em C++ (52,5 %) é esperada e não indica teste ausente:
+A baixa cobertura de ramificações em C++ (53,3 %) é esperada e não indica teste ausente:
 o `gcov` conta como ramo cada caminho implícito de exceção gerado pelo
 compilador, inclusive os que o código não pode tomar.
 
@@ -383,6 +403,13 @@ ajudam a exibição, mas não substituem a chave primária.
 
 Exportação CSV em `exportar_csv`, a partir dos registros **consultados**.
 
+**O diagnóstico `AQUISICAO_OBSOLETA` não é gravado no histórico.** Ele depende
+de *quando* o controlador publicou, não da aquisição: com a planta parada, o
+controlador republica o mesmo `(sessao, ciclo)` acrescentando o diagnóstico.
+Gravá-lo faria a mesma aquisição ter dois conteúdos, e o repositório acusaria
+conflito. A tela continua mostrando o diagnóstico ao vivo; o histórico guarda os
+alarmes do processo (`NIVEL_ALTO`, `TEMPERATURA_ALTA`).
+
 **Limitação:** uma sessão é texto e não estabelece cronologia; comparar duas
 sessões no tempo exigiria guardar também um instante UTC de abertura.
 
@@ -390,15 +417,39 @@ sessões no tempo exigiria guardar também um instante UTC de abertura.
 
 ## 9. Divisão de trabalho
 
-> **A PREENCHER PELA DUPLA ANTES DA ENTREGA.** Registre quem fez o quê, com
-> referência aos commits e às PRs. Se o trabalho for individual, registre isso.
+**Fork de entrega:** <https://github.com/Arthur-Coder-1001/poo-planta-controle>,
+branch `main`.
 
-| Integrante | Responsabilidade principal | Revisou |
-|---|---|---|
-| | | |
-| | | |
+| Integrante (GitHub) | Responsabilidade principal | Revisou | Evidência |
+|---|---|---|---|
+| Arthur Goulart (`Arthur-Coder-1001`) | desenvolvimento: controlador C++ (aquisição, políticas, comando, alarmes, telemetria), supervisório Streamlit com SQLite, testes autorais C++ e Python, UML e documentação inicial | a PR de `projeto/04-entrega`, antes do merge na `main` | commit `a47401d` |
+| Arthur (`arthursgaviorno`) | revisão: leitura e comentário de todo o código, testes fora da suíte comparados com o enunciado, o contrato e os módulos, correção dos defeitos encontrados com teste novo para cada um, demonstração real e atualização da documentação | todo o código do colega, em 9 partes | os commits da branch `projeto/04-entrega` (de `b2636b7` em diante) |
 
-O uso de IA está registrado em [`AI_LOG.md`](AI_LOG.md).
+### Como reunimos as contribuições
+
+O código foi desenvolvido por Arthur Goulart, com uso de IA registrado no
+[`AI_LOG.md`](AI_LOG.md), e integrado na `main` num único commit (`a47401d`,
+08/12). Por isso as branches `projeto/00-ambiente` a `projeto/03-supervisor` e
+as PRs de cada etapa não existem. As etapas continuam verificáveis pelos testes
+cumulativos: `make test ETAPA=00`, `01`, `02` e `03` passam.
+
+A revisão foi feita por Arthur na branch `projeto/04-entrega`, a partir dessa
+`main`, com um commit por parte do código. Ela encontrou e corrigiu 13 defeitos
+(seção 7 de [`DECISOES.md`](DECISOES.md), defeitos 5 a 17), acrescentou os
+testes que os provam e chega à `main` pela PR de `projeto/04-entrega`.
+
+### Revisão cruzada
+
+- Arthur revisou todo o código escrito por Arthur Goulart, parte a parte. O
+  resumo de cada parte está em [`docs/ESTADO_ATUAL.md`](docs/ESTADO_ATUAL.md).
+- Arthur Goulart revisa as mudanças da revisão na PR de `projeto/04-entrega`
+  antes de integrá-la na `main`.
+
+### Uso de IA
+
+Registrado em [`AI_LOG.md`](AI_LOG.md): o desenvolvimento (26/11) e a revisão
+(08/12). Os dois integrantes respondem por todo o código entregue, inclusive o
+gerado com IA.
 
 ---
 

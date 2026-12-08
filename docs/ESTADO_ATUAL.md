@@ -3,21 +3,47 @@
 Documento de retomada. Serve para qualquer sessão futura — este chat, um chat
 novo, ou o Claude Code — saber onde o projeto está sem reconstruir o raciocínio.
 
-**Atualizado em:** 2026-12-02 (etapas 01, 02, 03 e 04 fechadas; faltam os commits e a divisão de trabalho)
+**Atualizado em:** 2026-12-08 (revisão parte por parte com comentários para a defesa; 11 defeitos novos corrigidos — 5 a 15 em `DECISOES.md`)
 **Base do professor:** commit `35b102b` de `rafaelrezo/poo-planta-controle`
 **Fork de entrega:** `Arthur-Coder-1001/poo-planta-controle`
 
 ---
+
+## Revisão de 08/12 (branch `projeto/04-entrega`)
+
+O código foi revisado em 8 partes. Em cada parte: testes da dupla, uma sonda
+com casos fora dos testes (comparados com o PDF, o contrato e os módulos),
+comentários explicativos e, quando a sonda achou defeito, correção + teste
+novo + linha em `DECISOES.md` (seção 7) e em `AI_LOG.md`. Um commit por parte.
+
+| Parte | Módulos | Defeitos corrigidos (`DECISOES.md`) |
+|---|---|---|
+| 1 | `Medicao`, `relogio` | 5 |
+| 2 | `arquivo`, `Json` | 6 (incluía *segfault*) |
+| 3 | `Aquisicao`, telemetria | 7 |
+| 4 | políticas (Strategy) | 8 |
+| 5 | comando (Command), alarmes | 9 |
+| 6 | `Controlador`, `main` | 10, 11 |
+| 7 | `registro`, `repositorio` (Repository) | 12, 13, 14 |
+| 8 | `app.py` (Streamlit) | 15 |
+| 9 | revisão final: demonstração real com a tela no navegador | 16, 17 |
+
+Arquivos do professor continuam intactos. Depois da Parte 9, no WSL com o venv
+(`requirements-dev.txt`), `make test ETAPA=03` passou inteiro (8 executáveis C++,
+60 testes Python, incluindo os de Streamlit) e `make cobertura ETAPA=03` também
+(números na tabela "Cobertura medida" abaixo). Os mesmos passos da CI passaram
+numa cópia limpa compilada com o g++ 13. Na CI do fork (`ubuntu-latest`, que é
+Ubuntu 26.04 com g++ 15.2, e Python 3.12.16) os 60 testes e a cobertura
+passaram em 08/12, com os mesmos números da tabela.
 
 ## Como retomar
 
 Leia nesta ordem antes de mexer em qualquer código:
 
 1. `README.md` — cenário, contrato, padrões e **as alternativas descartadas**
-2. `docs/GUIA_DEFESA.md` — as perguntas de arguição e os 6 exercícios de "mudar e prever"
-3. `docs/MATRIZ_TESTES.md` — o que cada teste verifica e as lacunas justificadas
-4. `AI_LOG.md` — o que foi aceito, rejeitado e por quê
-5. Este arquivo — onde o desenvolvimento parou
+2. `docs/MATRIZ_TESTES.md` — o que cada teste verifica e as lacunas justificadas
+3. `AI_LOG.md` — o que foi aceito, rejeitado e por quê
+4. Este arquivo — onde o desenvolvimento parou
 
 **Regra de ouro:** nenhum arquivo do professor é modificado. São dele e ficam
 intactos: `planta/`, `tools/`, `tests/test_*.py`, `exemplos/`, `Makefile`,
@@ -192,22 +218,27 @@ mesmo (`17:51:14Z`). Ciclos distintos, segundo idêntico.
 | `docs/UML.md` — diagrama de classes e sequência | pronto |
 | `docs/MATRIZ_TESTES.md` — caso por objeto + lacunas justificadas | pronto |
 | `AI_LOG.md` — aceito, rejeitado, validação | pronto |
-| `docs/GUIA_DEFESA.md` — material de estudo do aluno (não é entrega) | pronto |
-| Seção 9 do README (divisão de trabalho) | **pendente — só o aluno pode preencher** |
-| Commits e PRs das 5 branches | **pendente — só o aluno pode fazer** |
+| Seção 9 do README (divisão de trabalho) | preenchida em 08/12: desenvolvimento por Arthur Goulart, revisão por Arthur |
+| Commits e PRs | o projeto entrou na `main` num commit só (`a47401d`); as branches 00 a 03 não existem, e a seção 9 do README explica isso. A revisão entra pela PR de `projeto/04-entrega` |
 
-**Cobertura medida** (`make cobertura ETAPA=03`):
+**Cobertura medida** (`make cobertura ETAPA=03`, WSL, 08/12, depois das Partes 1–8):
 
 | | Linhas | Ramificações | Funções |
 |---|---|---|---|
-| C++ (`controlador/`) | 90,4 % | 52,5 % | 96,7 % |
-| Python (`supervisor/`) | 93,2 % | — | — |
+| C++ (`controlador/`) | 91,0 % (854/938) | 53,3 % (1041/1954) | 96,8 % (122/126) |
+| Python (`supervisor/`, só código autoral) | 94,5 % (345/365) | 89,5 % (77/86) | — |
 
-**`make cobertura` não roda na pasta conectada** desta sessão, porque o `gcovr`
-precisa apagar um arquivo de sondagem e apagar está bloqueado aqui. Os números
-acima foram obtidos numa cópia fora da montagem. No WSL do aluno roda
-normalmente — e ele precisa rodar, porque a demonstração exige apresentar os
-relatórios.
+Por arquivo Python: `repositorio.py` 98 %, `registro.py` 93 %, `app.py` 90 %.
+O total de 94 % que o `coverage` imprime inclui a planta do professor
+(`simulador.py`, 95 %), que o enunciado proíbe usar como evidência. Os relatórios ficam em
+`build/relatorios/cpp/index.html` e `build/relatorios/python/index.html`. As
+ramificações C++ ficam baixas porque o gcov conta os caminhos de exceção que o
+compilador gera (ver `docs/TESTES.md`, seção 5). A demonstração exige mostrar
+esses relatórios.
+
+Para rodar no WSL sem `sudo`: `python3 -m venv --without-pip` cria o venv, o
+wheel do pip que vem com o Python do Windows (`Lib/ensurepip/_bundled`) instala
+o pip, e depois `pip install -r requirements-dev.txt`.
 
 ---
 
@@ -240,8 +271,8 @@ Material de defesa. Os três apareceram ao **tentar quebrar** o próprio código
 
 ## O que ainda depende do aluno
 
-1. **Commits e PRs** — uma branch por etapa, PR para a `main` do próprio fork.
-   A autoria tem de ser dele; o enunciado exige evidência de participação real.
-2. **Seção 9 do README** — divisão de trabalho.
-3. **Tabela final do `AI_LOG.md`** — sessões de IA seguintes.
-4. **Estudar pelo `docs/GUIA_DEFESA.md`** e fazer os 6 exercícios.
+1. **Revisão do colega na PR de `projeto/04-entrega` para a `main` do fork e o
+   merge.** A PR foi aberta em 08/12 com o link da CI, e a CI passou.
+2. **Tabela final do `AI_LOG.md`** — uma linha para cada nova sessão de IA.
+3. **Preparar a entrevista individual** (65 % da nota): explicar o código e
+   prever o efeito de uma mudança pequena nos testes.

@@ -10,6 +10,7 @@ Esta tela nao contem SQL: toda a persistencia passa pelo repositorio.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import sqlite3
@@ -35,9 +36,20 @@ from supervisor.repositorio import (  # noqa: E402
     exportar_csv,
 )
 
+# Severidades mostradas em vermelho (st.error); as demais, em amarelo.
 SEVERIDADE_GRAVE = {"alta", "critica"}
 
+# De quantos em quantos segundos o painel rele telemetria.json sozinho
+# (modulo 02 do curso: @st.fragment(run_every=1.0)). Sem isto a tela so muda
+# quando alguem recarrega a pagina: a idade e o aviso de obsolescencia ficam
+# congelados, um alarme que dura um ciclo passa despercebido e o historico so
+# grava os ciclos em que alguem clicou. 1 s acompanha o intervalo padrao do
+# controlador.
+INTERVALO_ATUALIZACAO_S = 1.0
 
+
+# Pasta dos JSON do contrato. POO_DADOS permite apontar para outra pasta
+# (os testes usam uma pasta temporaria).
 def _diretorio_dados() -> Path:
     return Path(os.environ.get("POO_DADOS", "dados"))
 
@@ -67,6 +79,7 @@ def _repositorio(caminho_banco: str) -> RepositorioSQLite:
     return RepositorioSQLite(caminho_banco)
 
 
+# Monta a tabela "Leituras": uma linha por instrumento, com unidade e status.
 def _tabela_leituras(documento: dict) -> pd.DataFrame:
     linhas = []
     for leitura in documento.get("leituras", []):
@@ -82,19 +95,44 @@ def _tabela_leituras(documento: dict) -> pd.DataFrame:
     return pd.DataFrame(linhas)
 
 
+def _idade_pelo_relogio_da_tela(timestamp) -> int | None:
+    """Segundos entre o timestamp da aquisicao (UTC) e agora; None se ilegivel."""
+    try:
+        instante = datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%SZ")
+    except (TypeError, ValueError):
+        return None
+    agora = datetime.now(timezone.utc)
+    return int((agora - instante.replace(tzinfo=timezone.utc)).total_seconds())
+
+
 def _mostrar_cabecalho(dados: Path) -> None:
     st.title("Supervisorio da planta didatica")
     st.caption(f"Diretorio de integracao: {dados} | fonte: telemetria.json (escrita pelo controlador C++)")
 
 
+# Topo da tela: ciclo, politica, idade e ultimo comando, mais a ORIGEM da
+# aquisicao (sessao, ciclo e timestamp) e o aviso de obsolescencia.
+#
+# A idade e calculada AQUI, pelo relogio do supervisorio (agora - timestamp),
+# e nao apenas copiada de "idade_segundos": esse campo e a idade no instante
+# em que o controlador publicou. Se o controlador parar, o snapshot fica
+# congelado com a idade antiga, e so o relogio da tela percebe que o dado
+# envelheceu (enunciado: "o supervisor deve sinalizar obsolescencia").
 def _mostrar_estado(documento: dict) -> None:
-    idade = documento.get("idade_segundos")
+    publicada = documento.get("idade_segundos")
+    idade = _idade_pelo_relogio_da_tela(documento.get("timestamp"))
+    if isinstance(publicada, int) and (idade is None or publicada > idade):
+        idade = publicada  # vale a maior: e a estimativa mais conservadora
     limite = documento.get("limite_obsolescencia_segundos")
     colunas = st.columns(4)
     colunas[0].metric("Ciclo", documento.get("ciclo"))
     colunas[1].metric("Politica ativa", documento.get("politica", "?"))
     colunas[2].metric("Idade da aquisicao", f"{idade}s" if idade is not None else "?")
     colunas[3].metric("Ultimo comando aceito", documento.get("ultimo_comando"))
+    st.caption(
+        f"Origem da aquisicao: sessao {documento.get('sessao')} | "
+        f"ciclo {documento.get('ciclo')} | timestamp {documento.get('timestamp')} (UTC)"
+    )
 
     # Obsolescencia: o dado pode ser mostrado, mas precisa ser marcado como
     # antigo. E um prazo diferente do timeout de atuacao da planta, que conta
@@ -106,6 +144,9 @@ def _mostrar_estado(documento: dict) -> None:
         )
 
 
+# Atuacao OBSERVADA (o que a planta aplicou, campo "atuadores") lado a lado
+# com a SOLICITADA (o que o controlador pediu, "atuacao_solicitada"), e a
+# confirmacao. O contrato exige nao confundir as duas.
 def _mostrar_atuacao(documento: dict) -> None:
     st.subheader("Atuacao")
     observada = documento.get("atuadores", {})
@@ -146,6 +187,8 @@ def _mostrar_atuacao(documento: dict) -> None:
         )
 
 
+# Lista de alarmes ativos publicada pelo controlador. A tela nao recalcula
+# alarme: so mostra (responsabilidade do controlador, nao do supervisorio).
 def _mostrar_alarmes(documento: dict) -> None:
     st.subheader("Alarmes")
     alarmes = documento.get("alarmes", [])
@@ -160,6 +203,8 @@ def _mostrar_alarmes(documento: dict) -> None:
             st.warning(texto)
 
 
+# Historico da sessao atual lido do SQLite (via repositorio), com os graficos
+# das duas grandezas e da atuacao, a tabela e o botao de exportar CSV.
 def _mostrar_historico(repositorio, sessao: str) -> None:
     st.subheader("Historico persistido")
     registros = repositorio.listar(sessao=sessao)
@@ -196,10 +241,30 @@ def _mostrar_historico(repositorio, sessao: str) -> None:
     )
 
 
+# A pagina tem duas partes: o cabecalho, desenhado uma vez, e o painel, que o
+# Streamlit reexecuta sozinho a cada INTERVALO_ATUALIZACAO_S.
 def main() -> None:
     dados = _diretorio_dados()
     _mostrar_cabecalho(dados)
+    _painel(dados)
 
+
+# @st.fragment(run_every=...) transforma a funcao num "fragmento": o Streamlit
+# reexecuta so ESTA funcao no intervalo pedido, sem recarregar a pagina toda.
+# Cada reexecucao rele o arquivo, recalcula a idade pelo relogio da tela e
+# tenta gravar o ciclo; a chave (sessao, ciclo) impede duplicata, entao reler
+# o mesmo ciclo varias vezes nao muda o historico.
+#
+# Fluxo do painel, de cima para baixo. Cada etapa que pode falhar mostra uma
+# mensagem e para (return), sem derrubar a pagina; no proximo segundo o painel
+# tenta de novo, e por isso a tela se recupera sozinha quando o arquivo volta:
+#   1. ler telemetria.json  (ausente / ilegivel)
+#   2. revalidar o contrato (fora do contrato)
+#   3. mostrar estado, leituras, atuacao e alarmes
+#   4. gravar no historico  (banco inacessivel / conflito)
+#   5. mostrar historico e graficos
+@st.fragment(run_every=INTERVALO_ATUALIZACAO_S)
+def _painel(dados: Path) -> None:
     caminho = dados / "telemetria.json"
     try:
         documento = carregar_telemetria(caminho)

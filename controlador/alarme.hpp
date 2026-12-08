@@ -1,3 +1,9 @@
+// alarme.hpp -- o formato de UM alarme publicado na telemetria.
+//
+// Exemplo do contrato (secao 4):
+//   {"codigo": "NIVEL_BAIXO", "mensagem": "Nivel abaixo da faixa definida",
+//    "severidade": "aviso"}
+
 #pragma once
 #include <string>
 
@@ -12,9 +18,9 @@ namespace controlador {
 // publicar passaria a depender de decidir -- duas responsabilidades que o
 // enunciado separa.
 struct Alarme {
-    std::string codigo;
-    std::string mensagem;
-    std::string severidade;
+    std::string codigo;       // identificador fixo, ex.: "NIVEL_ALTO"
+    std::string mensagem;     // texto para o operador ler
+    std::string severidade;   // gravidade: "alta" ou "media" neste projeto
 };
 
 }  // namespace controlador

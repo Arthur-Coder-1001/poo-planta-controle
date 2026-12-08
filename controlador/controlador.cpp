@@ -1,9 +1,12 @@
+// controlador.cpp -- o ciclo de controle, passo a passo.
+
 #include "controlador.hpp"
 
 #include <utility>
 
 namespace controlador {
 
+// Monta os quatro caminhos, acrescentando "/" ao diretorio se faltar.
 Caminhos Caminhos::apartirDoDiretorio(const std::string& diretorio) {
     const std::string base =
         diretorio.empty() || diretorio.back() == '/' ? diretorio : diretorio + "/";
@@ -15,6 +18,8 @@ Caminhos Caminhos::apartirDoDiretorio(const std::string& diretorio) {
     return caminhos;
 }
 
+// Construtor: std::move transfere a posse da politica (unique_ptr nao copia).
+// Sem politica nao ha controlador: o objeto nao e criado.
 Controlador::Controlador(std::unique_ptr<Politica> politica,
                          AvaliadorAlarmes avaliador, const Relogio& relogio,
                          Caminhos caminhos)
@@ -40,11 +45,17 @@ ResultadoCiclo Controlador::executarCiclo() {
     // 2. Confirmacao: compara o que a planta aceitou com o que emitimos antes.
     //    Esta leitura acontece ANTES de emitir, senao o id novo apagaria a
     //    evidencia do anterior.
+    //    A confirmacao e uma propriedade da AQUISICAO: o id aguardado e o que
+    //    estava pendente quando este ciclo foi processado pela primeira vez.
+    //    Numa releitura do mesmo ciclo a comparacao usa esse mesmo id (guardado
+    //    na memoria), entao a telemetria nao "desconfirma" o que ja publicou.
     EstadoControlador estado = EstadoControlador::carregar(caminhos_.estado);
-    if (estado.sessao == aquisicao.sessao() && estado.idEmitido > 0 &&
-        aquisicao.ultimoComando() == estado.idEmitido) {
+    const bool mesmaSessao = estado.sessao == aquisicao.sessao();
+    const bool releitura = mesmaSessao && estado.cicloProcessado == aquisicao.ciclo();
+    const long long aguardado = releitura ? estado.idAguardado : estado.idEmitido;
+    if (mesmaSessao && aguardado > 0 && aquisicao.ultimoComando() == aguardado) {
         resultado.comandoConfirmado = true;
-        resultado.idConfirmado = estado.idEmitido;
+        resultado.idConfirmado = aguardado;
     }
 
     // 3. Restaura a memoria da politica antes de decidir. Com --uma-vez o
@@ -57,10 +68,12 @@ ResultadoCiclo Controlador::executarCiclo() {
     }
 
     // 4. Decisao. A politica recebe numeros, nao arquivos.
+    //    Os ponteiros nunca sao nulos aqui: a validacao da aquisicao ja exigiu
+    //    nivel e temperatura.
     const Medicao* nivel = aquisicao.porTipo("nivel");
     const Medicao* temperatura = aquisicao.porTipo("temperatura");
     const EstadoProcesso processo{nivel->valor(), temperatura->valor()};
-    const Atuacao atuacao = politica_->decidir(processo);
+    const Atuacao atuacao = politica_->decidir(processo);   // polimorfismo
 
     // 5. Guarda a memoria resultante antes de emitir, para que o emissor grave
     //    estado e comando de uma vez.
@@ -75,7 +88,9 @@ ResultadoCiclo Controlador::executarCiclo() {
         estado.salvar(caminhos_.estado);
     }
 
-    // 7. Alarmes e telemetria.
+    // 7. Alarmes e telemetria. Mesmo numa releitura a telemetria e publicada
+    //    de novo: a idade cresce e, se a planta parou, o alarme
+    //    AQUISICAO_OBSOLETA aparece.
     resultado.alarmes = avaliador_.avaliar(aquisicao, resultado.idadeSegundos);
     const Confirmacao confirmacao{resultado.comandoConfirmado,
                                   resultado.idConfirmado};

@@ -50,10 +50,16 @@ int main() {
         // FALHA: o contrato define o formato. Qualquer outro e recusado, em vez
         // de ser adivinhado -- um timestamp torto daria uma idade silenciosamente
         // errada, e a tela mostraria dado velho como se fosse atual.
+        // Inclui textos que "quase" seguem o formato: dia que nao existe no
+        // calendario, falta de zeros a esquerda, espaco antes, lixo depois do
+        // Z e segundo 60 -- todos recusados pela verificacao de ida e volta.
         for (const char* mau : {"01/01/2026 00:00", "2026-01-01T00:00:00",
                                 "2026-01-01 00:00:00Z", "2026-13-01T00:00:00Z",
                                 "2026-01-32T00:00:00Z", "2026-01-01T24:00:00Z",
-                                "2026-01-01T00:60:00Z", "", "abc", "Z"}) {
+                                "2026-01-01T00:60:00Z", "", "abc", "Z",
+                                "2026-02-31T00:00:00Z", "2023-02-29T00:00:00Z",
+                                "2026-1-1T0:0:0Z", " 2026-01-01T00:00:00Z",
+                                "2026-01-01T00:00:00Zlixo", "2026-01-01T00:00:60Z"}) {
             verificarLanca<std::invalid_argument>(
                 [mau] { interpretarInstanteUtc(mau); },
                 "timestamp fora do contrato deveria ser recusado");

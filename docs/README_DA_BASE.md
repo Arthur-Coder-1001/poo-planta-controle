@@ -228,7 +228,7 @@ na etapa 03, exige também casos autorais Python. Essa checagem confirma registr
 e execução, sem provar que todas as classes foram cobertas. A matriz de testes
 e a revisão do código complementam a automação.
 
-Comece pelo [guia de testes de objetos](docs/TESTES.md), com exemplos completos,
+Comece pelo [guia de testes de objetos](TESTES.md), com exemplos completos,
 saídas esperadas e um exercício de provocar e corrigir uma falha. Depois rode:
 
 ```bash
@@ -291,4 +291,4 @@ O esqueleto não determina sua hierarquia de classes.
 - Dados repetidos: sessão/ciclo identificam o snapshot; não duplique o histórico.
 - Biblioteca JSON C++ ausente: documente sua escolha e instalação no README e CI.
 
-Consulte [o contrato completo](docs/CONTRATO.md) antes de alterar a comunicação.
+Consulte [o contrato completo](CONTRATO.md) antes de alterar a comunicação.

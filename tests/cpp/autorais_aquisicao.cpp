@@ -122,6 +122,32 @@ int main() {
                       R"({"bomba": 101.0, "aquecedor": 0.0})"),
                "atuador acima de 100 deveria ser recusado");
 
+        // SIGNIFICADO: so "operando" e medicao atual. Sensor em falha (ou
+        // status desconhecido) nao pode virar valor usado pela politica.
+        recusa(trocar(R"("unidade": "%", "status": "operando")",
+                      R"("unidade": "%", "status": "falha")"),
+               "leitura com status falha deveria ser recusada");
+        recusa(trocar(R"("unidade": "%", "status": "operando")",
+                      R"("unidade": "%", "status": "banana")"),
+               "status desconhecido deveria ser recusado");
+        recusa(trocar(R"("motivo_seguro": null)", R"("motivo_seguro": "banana")"),
+               "motivo_seguro fora da lista do contrato deveria ser recusado");
+        verificar(validar(trocar(R"("motivo_seguro": null)",
+                                 R"("motivo_seguro": "comando_expirado")"))
+                          .motivoSeguro()
+                          .value() == "comando_expirado",
+                  "motivo_seguro comando_expirado e do contrato e deveria ser aceito");
+
+        // AMBIGUIDADE: duas leituras da mesma grandeza (ou do mesmo
+        // instrumento) deixariam a politica sem saber qual vale.
+        recusa(trocar(R"("leituras": [)",
+                      R"("leituras": [{"tag": "LT-02", "tipo": "nivel", "valor": 90.0, )"
+                      R"("unidade": "%", "status": "operando"}, )"),
+               "duas leituras de nivel deveriam ser recusadas");
+        recusa(trocar(R"({"tag": "TT-01", "tipo": "temperatura")",
+                      R"({"tag": "LT-01", "tipo": "temperatura")"),
+               "tag repetida deveria ser recusada");
+
         // REQUISITO: duas grandezas. Documento com so uma e recusado.
         const std::size_t corte = base.find(R"(, {"tag": "TT-01")");
         verificar(corte != std::string::npos, "fixtura mudou de formato");
@@ -145,7 +171,7 @@ int main() {
         verificar(lerAquisicao(valido).ciclo() == 9,
                   "leitura de arquivo valido deveria funcionar depois da falha");
 
-        std::cout << "OK: Aquisicao - caso comum, idade, e 20 recusas de contrato\n";
+        std::cout << "OK: Aquisicao - caso comum, idade, e 27 recusas de contrato\n";
         return 0;
     } catch (const std::exception& erro) {
         std::cerr << "FALHOU: " << erro.what() << '\n';

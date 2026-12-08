@@ -61,6 +61,19 @@ class TestRegistroValido(unittest.TestCase):
         registro = RegistroAquisicao.da_telemetria(telemetria(alarmes=[]))
         self.assertEqual(registro.alarmes, ())
 
+    def test_diagnostico_de_obsolescencia_nao_entra_no_registro(self):
+        # Com a planta parada o controlador republica o MESMO ciclo e acrescenta
+        # AQUISICAO_OBSOLETA. Esse codigo depende do relogio, nao da aquisicao:
+        # se entrasse no registro, o mesmo (sessao, ciclo) teria dois conteudos.
+        obsoleta = {"codigo": "AQUISICAO_OBSOLETA", "mensagem": "y", "severidade": "media"}
+        recente = RegistroAquisicao.da_telemetria(telemetria())
+        republicada = RegistroAquisicao.da_telemetria(
+            telemetria(alarmes=TELEMETRIA_BOA["alarmes"] + [obsoleta])
+        )
+        self.assertEqual(republicada.alarmes, ("NIVEL_ALTO",),
+                         "o alarme do processo fica; o diagnostico de comunicacao nao")
+        self.assertEqual(republicada, recente, "a mesma aquisicao deve virar o mesmo registro")
+
     def test_identidade_e_o_par_sessao_ciclo(self):
         # O timestamp NAO entra na identidade: ciclos rapidos podem repetir o
         # mesmo segundo, e por isso ele nao serve como chave.
@@ -117,6 +130,27 @@ class TestRegistroRecusa(unittest.TestCase):
         booleano_no_valor["leituras"][0]["valor"] = True
         self.recusa(booleano_no_valor, "valor booleano (True vale 1 em Python)")
 
+        # Mesmas regras de significado do controlador.
+        em_falha = telemetria()
+        em_falha["leituras"][0]["status"] = "falha"
+        self.recusa(em_falha, "leitura com status falha")
+
+        nivel_repetido = telemetria()
+        nivel_repetido["leituras"].append(dict(nivel_repetido["leituras"][0], tag="LT-02"))
+        self.recusa(nivel_repetido, "duas leituras de nivel")
+
+        tag_repetida = telemetria()
+        tag_repetida["leituras"][1]["tag"] = "LT-01"
+        self.recusa(tag_repetida, "tag repetida")
+
+    def test_alarmes_fora_do_contrato(self):
+        sem_alarmes = telemetria()
+        del sem_alarmes["alarmes"]
+        self.recusa(sem_alarmes, "campo alarmes e obrigatorio")
+        self.recusa(telemetria(alarmes=["NIVEL_ALTO"]),
+                    "alarme que nao e objeto nao pode sumir em silencio")
+        self.recusa(telemetria(alarmes=[{"mensagem": "x"}]), "alarme sem codigo")
+
     def test_atuadores_fora_do_contrato(self):
         self.recusa(telemetria(atuadores={"bomba": 0.0}), "atuadores incompletos")
         self.recusa(telemetria(atuadores={"bomba": 0.0, "aquecedor": 0.0, "x": 1.0}),
@@ -145,6 +179,15 @@ class TestCarregarTelemetria(unittest.TestCase):
                 carregar_telemetria(caminho)
 
             caminho.write_text("{", encoding="utf-8")
+            with self.assertRaises(TelemetriaInvalida):
+                carregar_telemetria(caminho)
+
+            # Arquivo estranho vira TelemetriaInvalida, que a tela sabe mostrar,
+            # e nao uma excecao que derruba a pagina.
+            caminho.write_bytes(b"\xff\xfe{}")
+            with self.assertRaises(TelemetriaInvalida):
+                carregar_telemetria(caminho)
+            caminho.write_text("[" * 200000, encoding="utf-8")
             with self.assertRaises(TelemetriaInvalida):
                 carregar_telemetria(caminho)
 
