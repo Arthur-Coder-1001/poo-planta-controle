@@ -39,6 +39,14 @@ from supervisor.repositorio import (  # noqa: E402
 # Severidades mostradas em vermelho (st.error); as demais, em amarelo.
 SEVERIDADE_GRAVE = {"alta", "critica"}
 
+# De quantos em quantos segundos o painel rele telemetria.json sozinho
+# (modulo 02 do curso: @st.fragment(run_every=1.0)). Sem isto a tela so muda
+# quando alguem recarrega a pagina: a idade e o aviso de obsolescencia ficam
+# congelados, um alarme que dura um ciclo passa despercebido e o historico so
+# grava os ciclos em que alguem clicou. 1 s acompanha o intervalo padrao do
+# controlador.
+INTERVALO_ATUALIZACAO_S = 1.0
+
 
 # Pasta dos JSON do contrato. POO_DADOS permite apontar para outra pasta
 # (os testes usam uma pasta temporaria).
@@ -233,17 +241,30 @@ def _mostrar_historico(repositorio, sessao: str) -> None:
     )
 
 
-# Fluxo da tela, de cima para baixo. Cada etapa que pode falhar mostra uma
-# mensagem e para (return), sem derrubar a pagina:
+# A pagina tem duas partes: o cabecalho, desenhado uma vez, e o painel, que o
+# Streamlit reexecuta sozinho a cada INTERVALO_ATUALIZACAO_S.
+def main() -> None:
+    dados = _diretorio_dados()
+    _mostrar_cabecalho(dados)
+    _painel(dados)
+
+
+# @st.fragment(run_every=...) transforma a funcao num "fragmento": o Streamlit
+# reexecuta so ESTA funcao no intervalo pedido, sem recarregar a pagina toda.
+# Cada reexecucao rele o arquivo, recalcula a idade pelo relogio da tela e
+# tenta gravar o ciclo; a chave (sessao, ciclo) impede duplicata, entao reler
+# o mesmo ciclo varias vezes nao muda o historico.
+#
+# Fluxo do painel, de cima para baixo. Cada etapa que pode falhar mostra uma
+# mensagem e para (return), sem derrubar a pagina; no proximo segundo o painel
+# tenta de novo, e por isso a tela se recupera sozinha quando o arquivo volta:
 #   1. ler telemetria.json  (ausente / ilegivel)
 #   2. revalidar o contrato (fora do contrato)
 #   3. mostrar estado, leituras, atuacao e alarmes
 #   4. gravar no historico  (banco inacessivel / conflito)
 #   5. mostrar historico e graficos
-def main() -> None:
-    dados = _diretorio_dados()
-    _mostrar_cabecalho(dados)
-
+@st.fragment(run_every=INTERVALO_ATUALIZACAO_S)
+def _painel(dados: Path) -> None:
     caminho = dados / "telemetria.json"
     try:
         documento = carregar_telemetria(caminho)

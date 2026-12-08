@@ -348,7 +348,7 @@ make supervisor PYTHON=.venv/bin/python
 | 8 | Não duplicação | clique várias vezes na tela e mostre a contagem | "a chave primária é o par sessão+ciclo" |
 | 9 | CSV | botão de download | "exporta os dados consultados" |
 | 10 | **Testes rodando** | `make test ETAPA=03 PYTHON=.venv/bin/python` | **nomeie seus testes na saída e diga o que cada um verifica** |
-| 11 | Cobertura | abra `build/relatorios/cpp/index.html` | "90,4 % de linhas; `main.cpp` em 63 % porque os testes usam `--uma-vez`" — e aponte **uma lacuna da matriz** |
+| 11 | Cobertura | abra `build/relatorios/cpp/index.html` | "91 % de linhas; `main.cpp` em 76 % porque os testes usam `--uma-vez`" — e aponte **uma lacuna da matriz** |
 
 Comandos úteis durante a demo:
 

@@ -175,6 +175,7 @@ Legenda dos arquivos de teste:
 | `carregar_telemetria` | 6 | X | bytes não UTF-8, 200 mil `[` | `TelemetriaInvalida` (a tela mostra mensagem) | pR |
 | `da_telemetria` | 6 | X | `status` `falha`, nível repetido, tag repetida | recusa | pR |
 | `da_telemetria` | 8 | X | sem `alarmes`, alarme que não é objeto, alarme sem código | recusa | pR |
+| `da_telemetria` | 9 | E | mesmo ciclo republicado com `AQUISICAO_OBSOLETA` | o diagnóstico fica fora; `NIVEL_ALTO` fica; **registro igual ao da publicação recente** | pR |
 
 ## Repositório (Repository) e persistência
 
@@ -212,6 +213,8 @@ Legenda dos arquivos de teste:
 | tela | 8 | C | ciclo novo | entra o 2º registro | pI |
 | tela | 6 | X | telemetria ausente / JSON inválido | aviso / erro visível, sem exceção | pI, teste do docente |
 | tela | 7 | C | alarme de severidade alta | aparece como erro na tela | pI |
+| tela | 8 | C | painel pede releitura automática | `st.fragment` com `run_every` ≤ 1 s; leituras continuam na tela | pI |
+| tela | **9** | **X/E** | **planta parada: mesmo ciclo republicado com `AQUISICAO_OBSOLETA`** | **sem “Conflito de historico”; diagnóstico visível; 1 registro, sem o diagnóstico** | pI |
 | `_caminho_banco` | 9 | C | sem `POO_BANCO` | o padrão fica dentro de `POO_DADOS` | pI |
 | `_caminho_banco` | 9 | C | com `POO_BANCO` | o banco sai da pasta de dados | pI |
 | tela | 9 | **X** | **banco inacessível** | **erro visível com a instrução, sem exceção; as métricas do estado atual continuam** | pI |
@@ -223,11 +226,11 @@ Legenda dos arquivos de teste:
 | Lacuna | Cobertura | Justificativa |
 |---|---|---|
 | SQLite em pasta montada do Windows | não coberta por teste | o `disk I/O error` depende do sistema de arquivos, e os testes usam diretório temporário nativo. O tratamento do erro **tem** teste (`POO_BANCO` inacessível); o gatilho específico da montagem é verificado à mão |
-| `main.cpp` — laço contínuo, interpretação de argumentos, `--ajuda` | 63,4 % linhas | os testes usam `--uma-vez`, que é o modo determinístico. Exercitar o laço exigiria matar o processo no meio e tornaria o teste dependente de tempo. Verificado à mão na demonstração |
+| `main.cpp` — laço contínuo e `--ajuda` | 75,8 % linhas | a recusa de argumento inválido tem teste desde 08/12; o resto não. Os testes usam `--uma-vez`, que é o modo determinístico. Exercitar o laço exigiria matar o processo no meio e tornaria o teste dependente de tempo. Verificado à mão na demonstração |
 | `arquivo.cpp` — ramos de erro de escrita | 86,2 % linhas | exigiriam simular disco cheio ou permissão negada. O caminho de sucesso e o de arquivo ausente estão cobertos |
-| `relogio.cpp` | 100 % linhas | coberto pelo teste autoral acrescentado | usada só no modo contínuo; `interpretarInstanteUtc` (a que valida entrada) está coberta nos dois sentidos |
-| `telemetria.cpp` — colisão de nome de campo | 86,4 % linhas | o código evita duplicar chave se a planta algum dia publicar um campo com nome nosso; hoje ela não publica, então o ramo não é alcançado |
-| Ramificações em C++ | 52,5 % | o `gcov` conta como ramo cada caminho implícito de exceção que o compilador gera, inclusive os inalcançáveis. Não indica caso de teste ausente |
+| `relogio.cpp` | 100 % linhas | coberto pelo teste autoral acrescentado; o relógio do sistema é usado só no modo contínuo, e `interpretarInstanteUtc` (a que valida entrada) está coberta nos dois sentidos |
+| `telemetria.cpp` — colisão de nome de campo | 82,6 % linhas | o código evita duplicar chave se a planta algum dia publicar um campo com nome nosso; hoje ela não publica, então o ramo não é alcançado |
+| Ramificações em C++ | 53,3 % | o `gcov` conta como ramo cada caminho implícito de exceção que o compilador gera, inclusive os inalcançáveis. Não indica caso de teste ausente |
 | `alarme.hpp` — sem teste próprio | n/a | é um tipo de dado puro: três campos de texto, nenhum método, nenhuma invariante, nenhuma ramificação. Um teste para ele verificaria o compilador, não o nosso código. Os três campos são verificados onde têm comportamento: `autorais_alarmes.cpp` confere `codigo`, `mensagem` e `severidade` produzidos pelas regras, e o portão da etapa confere a lista `alarmes` publicada na telemetria |
 | Concorrência real entre os três processos | não medida | a escrita atômica é verificada pelo teste da base (`test_publicacao_substitui_snapshot_sem_lixo`); uma corrida de verdade exigiria rodar os três processos sob carga |
 | Perda de ciclos quando o consumidor é mais lento | não testada | é uma característica declarada do contrato, não um defeito; por isso o README não promete histórico sem perdas |

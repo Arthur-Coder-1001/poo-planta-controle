@@ -61,6 +61,19 @@ class TestRegistroValido(unittest.TestCase):
         registro = RegistroAquisicao.da_telemetria(telemetria(alarmes=[]))
         self.assertEqual(registro.alarmes, ())
 
+    def test_diagnostico_de_obsolescencia_nao_entra_no_registro(self):
+        # Com a planta parada o controlador republica o MESMO ciclo e acrescenta
+        # AQUISICAO_OBSOLETA. Esse codigo depende do relogio, nao da aquisicao:
+        # se entrasse no registro, o mesmo (sessao, ciclo) teria dois conteudos.
+        obsoleta = {"codigo": "AQUISICAO_OBSOLETA", "mensagem": "y", "severidade": "media"}
+        recente = RegistroAquisicao.da_telemetria(telemetria())
+        republicada = RegistroAquisicao.da_telemetria(
+            telemetria(alarmes=TELEMETRIA_BOA["alarmes"] + [obsoleta])
+        )
+        self.assertEqual(republicada.alarmes, ("NIVEL_ALTO",),
+                         "o alarme do processo fica; o diagnostico de comunicacao nao")
+        self.assertEqual(republicada, recente, "a mesma aquisicao deve virar o mesmo registro")
+
     def test_identidade_e_o_par_sessao_ciclo(self):
         # O timestamp NAO entra na identidade: ciclos rapidos podem repetir o
         # mesmo segundo, e por isso ele nao serve como chave.

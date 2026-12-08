@@ -349,6 +349,53 @@ class TelaDoSupervisorio(unittest.TestCase):
                             for legenda in tela.caption),
                         "a tela deveria mostrar a origem: sessao, ciclo e timestamp")
 
+    def test_tela_se_atualiza_sozinha_a_cada_segundo(self):
+        # Sem releitura automatica a tela fica parada no ciclo em que foi
+        # aberta: idade, aviso de obsoleto e alarmes curtos so mudam se alguem
+        # recarregar a pagina, e o historico so grava esses ciclos. O modulo 02
+        # do curso usa @st.fragment(run_every=1.0); o espiao confere o pedido.
+        import streamlit as st
+        from unittest.mock import patch
+
+        pedidos = []
+        original = st.fragment
+
+        def espiao(func=None, **opcoes):
+            pedidos.append(opcoes.get("run_every"))
+            return original(func, **opcoes)
+
+        self.publicar_telemetria()
+        with patch.object(st, "fragment", espiao):
+            tela = self.rodar_tela()
+        self.assertFalse(tela.exception)
+        self.assertTrue(any(intervalo is not None and float(intervalo) <= 1.0 for intervalo in pedidos),
+                        "a tela deveria pedir ao Streamlit para reler a telemetria a cada segundo")
+        conteudo = " ".join(tabela.value.to_string() for tabela in tela.dataframe)
+        self.assertIn("63.25", conteudo, "a parte que se atualiza continua mostrando as leituras")
+
+    def test_planta_parada_nao_gera_conflito_no_historico(self):
+        # Caso real da demonstracao: a tela grava o ciclo 5 enquanto ele e
+        # recente; a planta para; o controlador republica o MESMO ciclo com
+        # AQUISICAO_OBSOLETA. Antes da correcao, a tela mostrava "Conflito de
+        # historico" justamente na falha que a apresentacao precisa mostrar.
+        estado = self.publicar_telemetria(ciclo=5)
+        self.assertFalse(self.rodar_tela().exception)
+
+        estado["alarmes"] = [{"codigo": "AQUISICAO_OBSOLETA",
+                              "mensagem": "Aquisicao com 14s, acima do limite de 10s",
+                              "severidade": "media"}]
+        gravar_json(self.dados / "telemetria.json", estado)
+        tela = self.rodar_tela()
+
+        self.assertFalse(tela.exception)
+        self.assertFalse(any("Conflito" in erro.value for erro in tela.error),
+                         "republicar o mesmo ciclo com o diagnostico nao e conflito")
+        self.assertTrue(any("AQUISICAO_OBSOLETA" in aviso.value for aviso in tela.warning),
+                        "o diagnostico continua aparecendo ao vivo na tela")
+        banco = RepositorioSQLite(self.dados / "historico.sqlite3")
+        self.assertEqual(banco.contar(), 1, "continua um registro so para o ciclo 5")
+        self.assertEqual(banco.listar()[0].alarmes, (), "o historico guarda so alarmes do processo")
+
     def test_tela_avisa_quando_a_telemetria_falta_ou_esta_invalida(self):
         sem_arquivo = self.rodar_tela()
         self.assertFalse(sem_arquivo.exception)

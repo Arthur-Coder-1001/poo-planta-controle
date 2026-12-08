@@ -19,6 +19,17 @@ class TelemetriaInvalida(ValueError):
     """A telemetria existe mas nao cumpre o contrato."""
 
 
+# Diagnosticos de comunicacao NAO entram no historico. Eles dependem de QUANDO
+# o controlador publicou, e nao da aquisicao: com a planta parada, o
+# controlador rele o ultimo planta.json e republica o MESMO (sessao, ciclo),
+# agora com AQUISICAO_OBSOLETA. Se esse codigo fosse gravado, a mesma aquisicao
+# teria dois conteudos e o repositorio acusaria conflito justamente na falha
+# que a tela precisa mostrar. O diagnostico continua aparecendo ao vivo na
+# tela; o historico guarda os alarmes do processo (NIVEL_ALTO,
+# TEMPERATURA_ALTA), que so dependem das leituras daquele ciclo.
+DIAGNOSTICOS_DE_COMUNICACAO = frozenset({"AQUISICAO_OBSOLETA"})
+
+
 # Funcoes auxiliares (o "_" no nome indica uso interno do modulo).
 # Cada uma confere um campo e devolve o valor ja convertido, ou lanca
 # TelemetriaInvalida com o nome do problema.
@@ -146,7 +157,9 @@ class RegistroAquisicao:
 
         # "alarmes" e obrigatorio no contrato da telemetria, e cada item precisa
         # ser objeto com "codigo". Alarme malformado recusa a telemetria: um
-        # alarme nao pode sumir do historico em silencio.
+        # alarme nao pode sumir do historico em silencio. Todos os codigos sao
+        # validados; so depois os diagnosticos de comunicacao sao deixados de
+        # fora do registro (ver DIAGNOSTICOS_DE_COMUNICACAO no topo).
         if "alarmes" not in documento:
             raise TelemetriaInvalida("telemetria sem o campo obrigatorio 'alarmes'")
         alarmes = documento["alarmes"]
@@ -154,7 +167,9 @@ class RegistroAquisicao:
             raise TelemetriaInvalida("alarmes deve ser lista")
         if not all(isinstance(alarme, dict) for alarme in alarmes):
             raise TelemetriaInvalida("cada alarme deve ser objeto JSON")
-        codigos = tuple(_texto(alarme.get("codigo"), "codigo") for alarme in alarmes)
+        validados = [_texto(alarme.get("codigo"), "codigo") for alarme in alarmes]
+        codigos = tuple(codigo for codigo in validados
+                        if codigo not in DIAGNOSTICOS_DE_COMUNICACAO)
 
         return cls(
             sessao=_texto(documento.get("sessao"), "sessao"),

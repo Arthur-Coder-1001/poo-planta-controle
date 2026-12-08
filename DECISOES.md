@@ -136,9 +136,9 @@ ou versionar; e todo o código precisa ser explicável na defesa.
 numero`. Como efeito colateral útil, `eInteiro()` consegue distinguir `1` de
 `1.0`, que é o que a planta exige em `versao` e `id`.
 
-**Limitações conhecidas** do módulo: não trata pares *surrogate* em `\u`, não
-recusa zeros à esquerda como o JSON estrito, e não impõe limite de profundidade.
-Nenhuma é alcançada pelo contrato.
+**Limitação conhecida** do módulo: não trata pares *surrogate* em `\u`, o que o
+contrato não alcança. Zero à esquerda e profundidade excessiva passaram a ser
+recusados na revisão de 08/12 (seção 7, defeito 6).
 
 ### 2.5 O tipo `Alarme` mora separado das regras de alarme
 
@@ -375,14 +375,14 @@ substituição verificável, e não apenas afirmada.
 
 | | Linhas | Ramificações |
 |---|---|---|
-| C++ (`controlador/`) | **90,4 %** | 52,5 % |
-| Python (`supervisor/`) | **93,2 %** | — |
+| C++ (`controlador/`) | **91,0 %** | 53,3 % |
+| Python (`supervisor/`) | **94,2 %** | 88,4 % |
 
-Funções em C++: 96,7 %.
+Funções em C++: 96,8 %. (Medido em 08/12, depois da revisão das Partes 1–8.)
 
-As lacunas maiores, com justificativa: `main.cpp` (63,4 %) porque os testes usam
+As lacunas maiores, com justificativa: `main.cpp` (75,8 %) porque os testes usam
 `--uma-vez` e o laço contínuo exigiria matar o processo no meio; `json.cpp`
-(85,9 %) nos caminhos de erro de escapes raros; `arquivo.cpp` (86,2 %) nos ramos
+(86,4 %) nos caminhos de erro de escapes raros; `arquivo.cpp` (86,2 %) nos ramos
 de disco cheio e permissão negada.
 
 A cobertura de **ramificações** em C++ é baixa por um motivo que não é teste
@@ -417,6 +417,8 @@ aqui porque o processo importa tanto quanto o resultado.
 | 13 | O supervisório validava menos que o controlador: aceitava leitura com `status` `falha`, duas leituras de `nivel` (usava a última), telemetria sem o campo obrigatório `alarmes` e descartava em silêncio alarme que não fosse objeto | revisão de 08/12: sonda com telemetrias válidas na forma, mas fora do significado | mesmas regras do defeito 7 em `RegistroAquisicao.da_telemetria`, `alarmes` obrigatório e alarme malformado recusa a telemetria; casos novos em `autorais_registro.py` |
 | 14 | `RepositorioSQLite.sessoes()` ordenava pelo maior ciclo, não pela gravação mais recente (após reinício da planta a sessão antiga e longa vinha antes da nova), discordando da versão em memória; `listar(limite=0)` devolvia tudo nas duas | revisão de 08/12: sonda com 500 ciclos de uma sessão e 3 da seguinte | SQLite ordena por `MAX(rowid)` e a memória pela última gravação; `limite=0` devolve lista vazia; as duas regras entraram em `verificar_contrato`, que roda contra as duas implementações |
 | 15 | A tela mostrava como idade o `idade_segundos` calculado pelo controlador no instante da publicação: com o **controlador parado**, o snapshot ficava congelado e a tela exibia “0s” sem aviso de obsolescência, contra o enunciado (“o supervisor deve sinalizar obsolescência”); a origem (sessão e timestamp) também não aparecia | revisão de 08/12: `AppTest` com snapshot de 1 hora atrás e `idade_segundos` 0 | a tela calcula a idade pelo próprio relógio (agora − `timestamp`, vale o maior entre as duas) e mostra a origem (sessão, ciclo, timestamp); teste novo em `autorais_integracao.py` |
+| 16 | A tela **não se atualizava sozinha**: ficava no ciclo em que foi aberta (ciclo 12 na tela com a planta no 57). A idade e o aviso de obsolescência ficavam congelados, um alarme de um ciclo passava despercebido e o histórico só gravava os ciclos em que alguém recarregou (7 de 147). O módulo 02 do curso usa `@st.fragment(run_every=1.0)` | revisão final de 08/12: demonstração real com os três processos e a tela no navegador | o painel virou um fragmento que relê a telemetria a cada 1 s (`INTERVALO_ATUALIZACAO_S`); teste novo em `autorais_integracao.py` confere o pedido de releitura; no navegador, ciclo 13 → 19 em 6 s e histórico com todos os ciclos |
+| 17 | Com a **planta parada**, a tela mostrava “Conflito de historico”: ela gravava o ciclo enquanto ele era recente, e o controlador republicava o mesmo `(sessao, ciclo)` com `AQUISICAO_OBSOLETA`; o repositório compara os alarmes e via dois conteúdos. Aparecia justamente na “falha com recuperação” da demonstração | revisão final de 08/12: demonstração real, reproduzido no navegador | o diagnóstico de comunicação não entra no registro (`DIAGNOSTICOS_DE_COMUNICACAO` em `registro.py`); a tela continua mostrando-o ao vivo; testes novos em `autorais_registro.py` e `autorais_integracao.py` |
 
 **O defeito 2 é o mais instrutivo**, e vale a comparação:
 

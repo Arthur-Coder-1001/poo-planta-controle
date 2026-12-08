@@ -26,11 +26,13 @@ novo + linha em `DECISOES.md` (seção 7) e em `AI_LOG.md`. Um commit por parte.
 | 6 | `Controlador`, `main` | 10, 11 |
 | 7 | `registro`, `repositorio` (Repository) | 12, 13, 14 |
 | 8 | `app.py` (Streamlit) | 15 |
+| 9 | revisão final: demonstração real com a tela no navegador | 16, 17 |
 
-Arquivos do professor continuam intactos. Depois da Parte 8, no WSL com o venv
+Arquivos do professor continuam intactos. Depois da Parte 9, no WSL com o venv
 (`requirements-dev.txt`), `make test ETAPA=03` passou inteiro (8 executáveis C++,
-57 testes Python, incluindo os de Streamlit) e `make cobertura ETAPA=03` também
-(números na tabela "Cobertura medida" abaixo).
+60 testes Python, incluindo os de Streamlit) e `make cobertura ETAPA=03` também
+(números na tabela "Cobertura medida" abaixo). Os mesmos passos da CI passaram
+numa cópia limpa compilada com o g++ 13 (o da CI). Não conferido: Python 3.12.
 
 ## Como retomar
 
@@ -224,10 +226,11 @@ mesmo (`17:51:14Z`). Ciclos distintos, segundo idêntico.
 | | Linhas | Ramificações | Funções |
 |---|---|---|---|
 | C++ (`controlador/`) | 91,0 % (854/938) | 53,3 % (1041/1954) | 96,8 % (122/126) |
-| Python (`supervisor/` + `planta/`) | 94 % (470 instruções, 116 ramos) | — | — |
+| Python (`supervisor/`, só código autoral) | 94,5 % (345/365) | 89,5 % (77/86) | — |
 
-Por arquivo Python: `repositorio.py` 98 %, `simulador.py` 95 %,
-`registro.py` 93 %, `app.py` 88 %. Os relatórios ficam em
+Por arquivo Python: `repositorio.py` 98 %, `registro.py` 93 %, `app.py` 90 %.
+O total de 94 % que o `coverage` imprime inclui a planta do professor
+(`simulador.py`, 95 %), que o enunciado proíbe usar como evidência. Os relatórios ficam em
 `build/relatorios/cpp/index.html` e `build/relatorios/python/index.html`. As
 ramificações C++ ficam baixas porque o gcov conta os caminhos de exceção que o
 compilador gera (ver `docs/TESTES.md`, seção 5). A demonstração exige mostrar

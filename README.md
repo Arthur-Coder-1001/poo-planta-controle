@@ -72,6 +72,11 @@ make supervisor PYTHON=.venv/bin/python
 
 Para compilar sem executar: `make build`.
 
+A tela relê `telemetria.json` sozinha a cada 1 segundo
+(`@st.fragment(run_every=1.0)`, como no módulo 02 do curso): a idade, o aviso de
+obsolescência, os alarmes e o histórico acompanham a planta sem ninguém
+recarregar a página.
+
 ### Variáveis de ambiente do supervisório
 
 | Variável | Padrão | Para quê |
@@ -325,9 +330,11 @@ número (o lexema). Como a telemetria precisa "preservar a origem da aquisição
 republicar o texto original garante que `63.25` volte exatamente como `63.25`,
 sem depender de formatação de ponto flutuante.
 
-**Limitações conhecidas** do módulo: não trata pares *surrogate* em `\u`; não
-valida zeros à esquerda como o JSON estrito; e não impõe limite de
-profundidade de aninhamento. Nenhuma delas é alcançada pelo contrato.
+**Limitação conhecida** do módulo: não trata pares *surrogate* em `\u`, o
+que o contrato não alcança. Desde a revisão de 08/12 ele recusa zero à
+esquerda, caractere de controle cru dentro de texto, chave repetida e inteiro
+além de 64 bits, e limita o aninhamento a 64 níveis (antes, 200 mil `[`
+derrubavam o controlador).
 
 ---
 
@@ -338,8 +345,9 @@ make test ETAPA=03 PYTHON=.venv/bin/python
 make cobertura ETAPA=03 PYTHON=.venv/bin/python
 ```
 
-Resultado atual: **54 testes, 8 executáveis autorais C++ e 35 casos autorais
-Python**, todos passando.
+Resultado atual (08/12): **60 testes, 8 executáveis autorais C++ e 41 casos
+autorais Python**, todos passando. As etapas anteriores continuam passando:
+`ETAPA=00` (53 testes), `01` (56) e `02` (58).
 
 A matriz de casos (objeto, requisito, caso, resultado esperado, teste, lacuna)
 está em [`docs/MATRIZ_TESTES.md`](docs/MATRIZ_TESTES.md).
@@ -348,20 +356,29 @@ está em [`docs/MATRIZ_TESTES.md`](docs/MATRIZ_TESTES.md).
 
 | | Linhas | Ramificações | Funções |
 |---|---|---|---|
-| C++ (`controlador/`) | **90,4 %** | 52,5 % | 96,7 % |
-| Python (`supervisor/`) | **93,2 %** | — | — |
+| C++ (`controlador/`) | **91,0 %** (854/938) | 53,3 % | 96,8 % |
+| Python (`supervisor/`) | **94,5 %** (345/365) | 89,5 % (77/86) | — |
+
+Os números de C++ são do g++ 15. Com o g++ 13 da CI (Ubuntu 24.04) a medição
+dá 91,2 % das linhas e 53,4 % das ramificações, porque cada compilador gera
+ramos e linhas um pouco diferentes.
+
+O total Python que o `coverage` imprime (94 %) inclui a planta do professor;
+a linha acima conta só o código autoral, porque o enunciado proíbe usar a
+planta como evidência.
 
 Relatórios: `build/relatorios/cpp/index.html` e
 `build/relatorios/python/index.html`.
 
 Cobertura mede execução, não correção: uma linha executada por um teste que não
 verifica o resultado conta igual. As lacunas e suas justificativas estão na
-matriz; as principais são `main.cpp` (63,4 % — o laço contínuo e a interpretação
-de argumentos não são exercitados pelos testes, que usam `--uma-vez`) e os
-ramos de erro de escrita em `arquivo.cpp` (80,8 % — exigiriam simular disco
-cheio ou permissão negada).
+matriz; as principais são `main.cpp` (75,8 % — o laço contínuo não é
+exercitado pelos testes, que usam `--uma-vez`; a leitura dos argumentos tem
+teste de recusa desde 08/12), os ramos de erro de escrita em `arquivo.cpp`
+(86,2 % — exigiriam simular disco cheio ou permissão negada) e
+`supervisor/app.py` (90 % — mensagens de erro da tela e histórico vazio).
 
-A baixa cobertura de ramificações em C++ (52,5 %) é esperada e não indica teste ausente:
+A baixa cobertura de ramificações em C++ (53,3 %) é esperada e não indica teste ausente:
 o `gcov` conta como ramo cada caminho implícito de exceção gerado pelo
 compilador, inclusive os que o código não pode tomar.
 
@@ -383,6 +400,13 @@ interação. A proteção contra duplicata fica no banco — `session_state` e c
 ajudam a exibição, mas não substituem a chave primária.
 
 Exportação CSV em `exportar_csv`, a partir dos registros **consultados**.
+
+**O diagnóstico `AQUISICAO_OBSOLETA` não é gravado no histórico.** Ele depende
+de *quando* o controlador publicou, não da aquisição: com a planta parada, o
+controlador republica o mesmo `(sessao, ciclo)` acrescentando o diagnóstico.
+Gravá-lo faria a mesma aquisição ter dois conteúdos, e o repositório acusaria
+conflito. A tela continua mostrando o diagnóstico ao vivo; o histórico guarda os
+alarmes do processo (`NIVEL_ALTO`, `TEMPERATURA_ALTA`).
 
 **Limitação:** uma sessão é texto e não estabelece cronologia; comparar duas
 sessões no tempo exigiria guardar também um instante UTC de abertura.
