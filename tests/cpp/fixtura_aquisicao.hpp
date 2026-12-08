@@ -1,3 +1,5 @@
+// fixtura_aquisicao.hpp -- um planta.json de exemplo para os testes C++.
+
 #pragma once
 #include <sstream>
 #include <string>
@@ -11,8 +13,11 @@ inline std::string documentoPlanta(long long ciclo = 1,
                                    double temperatura = 26.0,
                                    const std::string& sessao = "sessao-teste") {
     std::ostringstream saida;
+    // Numeros com duas casas fixas (50 -> "50.00"): assim os testes sabem o
+    // texto exato que vai aparecer e podem troca-lo com find/substr.
     saida.setf(std::ios::fixed);
     saida.precision(2);
+    // R"(...)" e string crua: as aspas do JSON nao precisam de barra.
     saida << R"({"versao": 1, "sessao": ")" << sessao << R"(", "ciclo": )" << ciclo
           << R"(, "timestamp": "2026-01-01T00:00:00Z", "leituras": [)"
           << R"({"tag": "LT-01", "tipo": "nivel", "valor": )" << nivel
@@ -26,4 +31,5 @@ inline std::string documentoPlanta(long long ciclo = 1,
 }
 
 // Instante do timestamp da fixtura, em segundos desde a epoca.
+// 1767225600 = 2026-01-01T00:00:00Z. Usado com RelogioFixo nos testes de idade.
 inline long long instanteDaFixtura() { return 1767225600LL; }
