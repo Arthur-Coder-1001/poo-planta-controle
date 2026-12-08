@@ -415,15 +415,39 @@ sessões no tempo exigiria guardar também um instante UTC de abertura.
 
 ## 9. Divisão de trabalho
 
-> **A PREENCHER PELA DUPLA ANTES DA ENTREGA.** Registre quem fez o quê, com
-> referência aos commits e às PRs. Se o trabalho for individual, registre isso.
+**Fork de entrega:** <https://github.com/Arthur-Coder-1001/poo-planta-controle>,
+branch `main`.
 
-| Integrante | Responsabilidade principal | Revisou |
-|---|---|---|
-| | | |
-| | | |
+| Integrante (GitHub) | Responsabilidade principal | Revisou | Evidência |
+|---|---|---|---|
+| Arthur Goulart (`Arthur-Coder-1001`) | desenvolvimento: controlador C++ (aquisição, políticas, comando, alarmes, telemetria), supervisório Streamlit com SQLite, testes autorais C++ e Python, UML e documentação inicial | a PR de `projeto/04-entrega`, antes do merge na `main` | commit `a47401d` |
+| Arthur (`arthursgaviorno`) | revisão: leitura e comentário de todo o código, testes fora da suíte comparados com o enunciado, o contrato e os módulos, correção dos defeitos encontrados com teste novo para cada um, demonstração real e atualização da documentação | todo o código do colega, em 9 partes | commits `b2636b7` a `9945fc3` na branch `projeto/04-entrega` |
 
-O uso de IA está registrado em [`AI_LOG.md`](AI_LOG.md).
+### Como reunimos as contribuições
+
+O código foi desenvolvido por Arthur Goulart, com uso de IA registrado no
+[`AI_LOG.md`](AI_LOG.md), e integrado na `main` num único commit (`a47401d`,
+08/12). Por isso as branches `projeto/00-ambiente` a `projeto/03-supervisor` e
+as PRs de cada etapa não existem. As etapas continuam verificáveis pelos testes
+cumulativos: `make test ETAPA=00`, `01`, `02` e `03` passam.
+
+A revisão foi feita por Arthur na branch `projeto/04-entrega`, a partir dessa
+`main`, com um commit por parte do código. Ela encontrou e corrigiu 13 defeitos
+(seção 7 de [`DECISOES.md`](DECISOES.md), defeitos 5 a 17), acrescentou os
+testes que os provam e chega à `main` pela PR de `projeto/04-entrega`.
+
+### Revisão cruzada
+
+- Arthur revisou todo o código escrito por Arthur Goulart, parte a parte. O
+  resumo de cada parte está em [`docs/ESTADO_ATUAL.md`](docs/ESTADO_ATUAL.md).
+- Arthur Goulart revisa as mudanças da revisão na PR de `projeto/04-entrega`
+  antes de integrá-la na `main`.
+
+### Uso de IA
+
+Registrado em [`AI_LOG.md`](AI_LOG.md): o desenvolvimento (26/11) e a revisão
+(08/12). Os dois integrantes respondem por todo o código entregue, inclusive o
+gerado com IA.
 
 ---
 

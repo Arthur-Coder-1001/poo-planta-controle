@@ -218,8 +218,8 @@ mesmo (`17:51:14Z`). Ciclos distintos, segundo idêntico.
 | `docs/MATRIZ_TESTES.md` — caso por objeto + lacunas justificadas | pronto |
 | `AI_LOG.md` — aceito, rejeitado, validação | pronto |
 | `docs/GUIA_DEFESA.md` — material de estudo do aluno (não é entrega) | pronto |
-| Seção 9 do README (divisão de trabalho) | **pendente — só o aluno pode preencher** |
-| Commits e PRs das 5 branches | **pendente — só o aluno pode fazer** |
+| Seção 9 do README (divisão de trabalho) | preenchida em 08/12: desenvolvimento por Arthur Goulart, revisão por Arthur |
+| Commits e PRs | o projeto entrou na `main` num commit só (`a47401d`); as branches 00 a 03 não existem, e a seção 9 do README explica isso. A revisão entra pela PR de `projeto/04-entrega` |
 
 **Cobertura medida** (`make cobertura ETAPA=03`, WSL, 08/12, depois das Partes 1–8):
 
@@ -271,8 +271,8 @@ Material de defesa. Os três apareceram ao **tentar quebrar** o próprio código
 
 ## O que ainda depende do aluno
 
-1. **Commits e PRs** — uma branch por etapa, PR para a `main` do próprio fork.
-   A autoria tem de ser dele; o enunciado exige evidência de participação real.
-2. **Seção 9 do README** — divisão de trabalho.
+1. **PR de `projeto/04-entrega` para a `main` do próprio fork**, com o link da
+   CI (o Actions foi ativado no fork em 08/12) e a revisão do colega na PR.
+2. ~~Seção 9 do README~~ — preenchida em 08/12.
 3. **Tabela final do `AI_LOG.md`** — sessões de IA seguintes.
 4. **Estudar pelo `docs/GUIA_DEFESA.md`** e fazer os 6 exercícios.
