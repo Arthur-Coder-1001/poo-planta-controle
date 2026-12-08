@@ -421,7 +421,7 @@ branch `main`.
 | Integrante (GitHub) | Responsabilidade principal | Revisou | Evidência |
 |---|---|---|---|
 | Arthur Goulart (`Arthur-Coder-1001`) | desenvolvimento: controlador C++ (aquisição, políticas, comando, alarmes, telemetria), supervisório Streamlit com SQLite, testes autorais C++ e Python, UML e documentação inicial | a PR de `projeto/04-entrega`, antes do merge na `main` | commit `a47401d` |
-| Arthur (`arthursgaviorno`) | revisão: leitura e comentário de todo o código, testes fora da suíte comparados com o enunciado, o contrato e os módulos, correção dos defeitos encontrados com teste novo para cada um, demonstração real e atualização da documentação | todo o código do colega, em 9 partes | commits `b2636b7` a `9945fc3` na branch `projeto/04-entrega` |
+| Arthur (`arthursgaviorno`) | revisão: leitura e comentário de todo o código, testes fora da suíte comparados com o enunciado, o contrato e os módulos, correção dos defeitos encontrados com teste novo para cada um, demonstração real e atualização da documentação | todo o código do colega, em 9 partes | os commits da branch `projeto/04-entrega` (de `b2636b7` em diante) |
 
 ### Como reunimos as contribuições
 
