@@ -1,4 +1,6 @@
+#include <cmath>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 
@@ -105,6 +107,17 @@ int main() {
         verificarLanca<std::invalid_argument>(
             [] { PoliticaProporcional(50.0, 26.0, -1.0); },
             "ganho negativo deveria lancar");
+        // NaN e infinito nao sao configuracao: com eles decidir() devolveria
+        // lixo em vez de um percentual.
+        verificarLanca<std::invalid_argument>(
+            [] { PoliticaHisterese(-std::numeric_limits<double>::infinity(), 55.0, 24.0, 28.0); },
+            "limite infinito na histerese deveria lancar");
+        verificarLanca<std::invalid_argument>(
+            [] { PoliticaProporcional(std::nan(""), 26.0, 5.0); },
+            "alvo NaN na proporcional deveria lancar");
+        verificarLanca<std::invalid_argument>(
+            [] { PoliticaProporcional(50.0, std::numeric_limits<double>::infinity(), 5.0); },
+            "alvo infinito na proporcional deveria lancar");
 
         // ------------------------------------------------------------------
         // MONTAGEM: a fabrica entrega o objeto certo pelo nome e recusa nome
