@@ -110,7 +110,7 @@ São **dois prazos distintos**, e eles não se confundem:
 | Prazo | Conta | Quem reage | Onde se configura |
 |---|---|---|---|
 | Timeout de atuação | **5 ciclos** sem id novo aceito | a planta zera os atuadores | `--timeout-comando` da planta |
-| Obsolescência | **10 segundos** de idade do timestamp | o controlador emite `AQUISICAO_OBSOLETA`; a tela marca o dado como antigo | `--limite-obsolescencia` |
+| Obsolescência | **10 segundos** de idade do timestamp | o controlador emite `AQUISICAO_OBSOLETA`; a tela recalcula a idade pelo próprio relógio (agora − `timestamp`) e marca o dado como antigo, mesmo com o controlador parado | `--limite-obsolescencia` |
 
 Recuperação da comunicação, sem reiniciar nada: o controlador em modo contínuo
 diagnostica a falha no `stderr` e tenta novamente no ciclo seguinte; se
@@ -148,7 +148,7 @@ números. Acrescentamos:
 | `alarmes` | lista exigida pelo contrato (`codigo`, `mensagem`, `severidade`) |
 | `atuacao_solicitada` | o que o controlador **pediu** neste ciclo, ou `null` |
 | `confirmacao` | `{confirmado, id_confirmado}` — se a planta aceitou o id anterior |
-| `idade_segundos` | idade da aquisição no instante da publicação |
+| `idade_segundos` | idade da aquisição no instante da publicação (a tela usa o maior entre este valor e a idade que ela mesma calcula) |
 | `limite_obsolescencia_segundos` | limite usado no alarme de obsolescência |
 | `politica` | nome da política ativa |
 

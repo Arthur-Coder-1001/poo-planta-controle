@@ -7,6 +7,7 @@ recuperacao depois de uma falha.
 Usa o executavel real do controlador em C++, nao um substituto.
 """
 
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -329,6 +330,24 @@ class TelaDoSupervisorio(unittest.TestCase):
         self.publicar_telemetria(ciclo=2, nivel=64.0)
         self.rodar_tela()
         self.assertEqual(banco.contar(), 2)
+
+    def test_tela_marca_obsoleto_o_snapshot_congelado(self):
+        # Controlador parado ha 1 hora: o snapshot ficou com idade_segundos=0.
+        # So o relogio da propria tela percebe que o dado envelheceu.
+        estado = self.publicar_telemetria()
+        uma_hora_atras = datetime.now(timezone.utc) - timedelta(hours=1)
+        estado["timestamp"] = uma_hora_atras.strftime("%Y-%m-%dT%H:%M:%SZ")
+        gravar_json(self.dados / "telemetria.json", estado)
+
+        tela = self.rodar_tela()
+        self.assertFalse(tela.exception)
+        self.assertTrue(any("obsoleta" in aviso.value for aviso in tela.warning),
+                        "snapshot de 1 hora atras deveria ser marcado como obsoleto")
+        idade = next(m.value for m in tela.metric if m.label == "Idade da aquisicao")
+        self.assertGreaterEqual(int(idade.rstrip("s")), 3600)
+        self.assertTrue(any("tela-autoral" in legenda.value and estado["timestamp"] in legenda.value
+                            for legenda in tela.caption),
+                        "a tela deveria mostrar a origem: sessao, ciclo e timestamp")
 
     def test_tela_avisa_quando_a_telemetria_falta_ou_esta_invalida(self):
         sem_arquivo = self.rodar_tela()
