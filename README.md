@@ -165,6 +165,7 @@ fim do processo, porque com `--uma-vez` o controlador morre a cada ciclo.
 | `sessao` | detectar reinício da planta |
 | `ciclo_processado` | não emitir comando novo ao reler o mesmo ciclo |
 | `id_emitido` | não repetir id, mesmo com comando pendente de confirmação |
+| `id_aguardado` | id que o ciclo processado podia confirmar; a releitura do mesmo ciclo publica a mesma confirmação |
 | `politica` | saber a que política a memória abaixo pertence |
 | `memoria_politica` | estado interno da política, como pares nome → número |
 

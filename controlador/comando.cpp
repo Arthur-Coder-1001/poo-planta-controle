@@ -78,6 +78,9 @@ EstadoControlador EstadoControlador::carregar(const std::string& caminho) {
         if (documento.tem("id_emitido") && documento.em("id_emitido").eInteiro()) {
             estado.idEmitido = documento.em("id_emitido").comoInteiro();
         }
+        if (documento.tem("id_aguardado") && documento.em("id_aguardado").eInteiro()) {
+            estado.idAguardado = documento.em("id_aguardado").comoInteiro();
+        }
         if (documento.tem("politica") && documento.em("politica").eTexto()) {
             estado.nomePolitica = documento.em("politica").comoTexto();
         }
@@ -96,7 +99,7 @@ EstadoControlador EstadoControlador::carregar(const std::string& caminho) {
         return EstadoControlador{};
     }
     // Numero negativo nao faz sentido aqui: descarta a memoria inteira.
-    if (estado.cicloProcessado < 0 || estado.idEmitido < 0) {
+    if (estado.cicloProcessado < 0 || estado.idEmitido < 0 || estado.idAguardado < 0) {
         return EstadoControlador{};
     }
     return estado;
@@ -116,6 +119,7 @@ void EstadoControlador::salvar(const std::string& caminho) const {
         Json::objeto({{"sessao", Json::texto(sessao)},
                       {"ciclo_processado", Json::inteiro(cicloProcessado)},
                       {"id_emitido", Json::inteiro(idEmitido)},
+                      {"id_aguardado", Json::inteiro(idAguardado)},
                       {"politica", Json::texto(nomePolitica)},
                       {"memoria_politica", Json::objeto(std::move(memoria))}});
     gravarAtomico(caminho, documento.serializar());
@@ -168,6 +172,7 @@ std::optional<ComandoAtuacao> EmissorComando::emitir(
     gravarAtomico(caminhoComando_, comando.paraJson().serializar());
 
     estado.cicloProcessado = aquisicao.ciclo();
+    estado.idAguardado = estado.idEmitido;   // o que ESTA aquisicao podia confirmar
     estado.idEmitido = comando.id();
     estado.salvar(caminhoEstado_);
 

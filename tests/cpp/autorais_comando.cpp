@@ -152,6 +152,14 @@ int main() {
             verificar(terceiro->id() == 3,
                       "id deveria ser maior que o emitido pendente");
 
+            // MEMORIA DA CONFIRMACAO: o ciclo 3 aguardava o id 2 (o pendente
+            // antes dele). Isso fica gravado para que uma releitura do ciclo 3
+            // confira a confirmacao contra o mesmo id.
+            verificar(estado.idAguardado == 2,
+                      "o id aguardado pelo ciclo 3 deveria ser o pendente 2");
+            verificar(EstadoControlador::carregar(arquivoEstado).idAguardado == 2,
+                      "o id aguardado deveria sobreviver ao fim do processo");
+
             // FRONTEIRA: a planta confirmou um id maior do que o nosso registro
             // (comando manual por tools/enviar_comando.py). Respeita o maior.
             auto depoisDeManual = emissor.emitir(aquisicaoDe(4, 40), atuacao, estado);

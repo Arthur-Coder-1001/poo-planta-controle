@@ -91,6 +91,27 @@ class CaminhoCompleto(unittest.TestCase):
         self.assertEqual(self.ler("telemetria.json")["confirmacao"]["id_confirmado"],
                          comando["id"])
 
+        # Releitura do MESMO ciclo (comum no modo continuo): nao ha comando
+        # novo, mas a confirmacao e da aquisicao e nao pode desaparecer.
+        self.rodar_controlador()
+        releitura = self.ler("telemetria.json")
+        self.assertIsNone(releitura["atuacao_solicitada"])
+        self.assertEqual(releitura["confirmacao"],
+                         {"confirmado": True, "id_confirmado": comando["id"]})
+
+    def test_linha_de_comando_recusa_numero_invalido(self):
+        for opcao, valor in [("--intervalo", "abc"), ("--intervalo", "nan"),
+                             ("--intervalo", "1e300"), ("--intervalo", "1.5x"),
+                             ("--limite-obsolescencia", "10abc"),
+                             ("--limite-obsolescencia", "abc")]:
+            with self.subTest(opcao=opcao, valor=valor):
+                resultado = subprocess.run(
+                    [str(CONTROLADOR), "--dados", str(self.dados), opcao, valor],
+                    capture_output=True, text=True, timeout=15,
+                )
+                self.assertEqual(resultado.returncode, 2)
+                self.assertTrue(resultado.stderr.strip())
+
     def test_atuacao_muda_as_leituras_seguintes(self):
         # Esvazia o tanque ate a histerese ligar a bomba, e confirma que a
         # leitura reage. E a malha fechada funcionando.

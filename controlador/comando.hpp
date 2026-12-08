@@ -74,6 +74,10 @@ struct EstadoControlador {
     std::string sessao;              // sessao da planta da ultima aquisicao tratada
     long long cicloProcessado = 0;   // ultimo ciclo tratado (evita comando repetido)
     long long idEmitido = 0;         // ultimo id gravado em comando_planta.json
+    // id que estava pendente quando cicloProcessado foi tratado (o que aquela
+    // aquisicao podia confirmar). Numa releitura do mesmo ciclo a confirmacao
+    // e conferida contra ele, e nao contra o id que acabou de ser emitido.
+    long long idAguardado = 0;
     // Nome da politica a que a memoria pertence. Guardado junto para nao
     // restaurar estado de uma politica dentro de outra quando --politica muda.
     std::string nomePolitica;
