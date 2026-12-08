@@ -1,7 +1,93 @@
-# Registro de uso de IA da equipe
+# Registro de uso de IA
 
-O código inicial fornecido pelo docente é identificado pelo primeiro commit.
-Registre abaixo o uso de IA nas alterações da equipe; se não houve, registre isso.
+Exigência do enunciado: data, ferramenta, pedido, o que foi aceito ou
+rejeitado, justificativa técnica e como foi validado.
 
-| Data e ferramenta | Pedido | Aceito | Rejeitado | Justificativa técnica e validação |
-|---|---|---|---|---|
+> **ATENÇÃO DA DUPLA:** complete a coluna de validação com o que **vocês**
+> conferiram, e acrescente uma linha para cada sessão de IA que usarem a partir
+> de agora. Cada integrante precisa saber explicar 100 % do código, inclusive
+> o gerado por IA — delegar a geração não transfere a responsabilidade técnica.
+
+---
+
+## 2026-11-26 — Claude (Anthropic)
+
+**Pedido:** implementar o controlador em C++ e o supervisório em Streamlit
+sobre a base fornecida, cumprindo o contrato de `docs/CONTRATO.md` e os
+requisitos do enunciado, com testes autorais em C++ e Python.
+
+**Aceito:**
+
+| Item | Justificativa técnica |
+|---|---|
+| Módulo JSON próprio (`controlador/json.{hpp,cpp}`) em vez de `nlohmann/json` | o contrato usa um subconjunto pequeno; zero dependência externa; e o módulo guarda o lexema original do número, o que garante que a telemetria preserve `63.25` exatamente |
+| `Politica` como interface com duas implementações | é a variação de política exigida, e as duas têm estrutura de cálculo diferente (uma com estado, uma sem) |
+| `ComandoAtuacao` + `EmissorComando` + `controlador_estado.json` | sem identidade de comando não há como reconhecer confirmação; sem estado persistido, rodar com `--uma-vez` emitiria um id novo a cada releitura do mesmo ciclo |
+| `RepositorioHistorico` com duas implementações e `verificar_contrato` | permite testar a regra de histórico sem abrir o Streamlit, e o mesmo teste valida as duas implementações |
+| Chave primária composta `(sessao, ciclo)` com `ON CONFLICT DO NOTHING` | o Streamlit reexecuta o script a cada interação; a proteção contra duplicata precisa ficar no banco |
+| Distinção entre recusa (`bool`) e falha (exceção) | devolver zero numa falha de aquisição seria ambíguo, porque zero é um nível válido |
+| Tradução de `ErroJson` para `FalhaAquisicao` dentro de `Aquisicao::validar` | campo ausente é violação de contrato, não erro de sintaxe; o diagnóstico precisa dizer qual das três causas ocorreu |
+| `EmissorComando::emitir` devolve `ComandoAtuacao` em vez de uma struct moldada para a saída, e `Confirmacao` passou de `telemetria.hpp` para `comando.hpp` | segunda ocorrência do mesmo defeito de modularidade: `comando.hpp` incluía `telemetria.hpp` apenas para usar um struct, invertendo a direção da dependência — a camada de comando passava a depender da camada de publicação. Com a correção, `telemetria` depende de `comando`, e não o contrário; o emissor devolve o objeto de domínio que ele já tinha construído, e um struct intermediário deixou de existir |
+| Separar `alarme.hpp` (o tipo) de `alarmes.hpp` (as regras) | defeito de modularidade encontrado ao tentar compilar a etapa 01 isolada: a telemetria incluía o módulo de regras só para ter o tipo `Alarme`, então publicar dependia de decidir e a etapa 01 não compilava sem um módulo da etapa 02 |
+| `POO_BANCO` separado de `POO_DADOS`, e tratamento do erro de abertura na tela | a pasta de dados é o contrato de integração entre os três processos; o banco é implantação. Separá-los virou necessidade quando descobrimos que o SQLite não grava em pasta montada do Windows |
+| Testes autorais próprios para `arquivo` e `relogio` | eram as duas maiores lacunas de cobertura, e o teste do `arquivo` encontrou o defeito do diretório aceito como arquivo |
+| Persistir a memória da política em `controlador_estado.json` | defeito encontrado rodando o sistema: com `--uma-vez` o processo morre a cada ciclo e a histerese perdia a banda morta, chaveando o atuador todo ciclo. A memória é exposta como `map<string,double>` para a política não conhecer JSON |
+
+**Rejeitado:**
+
+| Item | Por que foi rejeitado |
+|---|---|
+| Padrão Observer para os alarmes | há um único destino estável (a telemetria) e a notificação do Observer não atravessa fronteira de processo; seria estrutura sem problema a resolver |
+| Vendorizar `nlohmann/json` em `controlador/vendor/` | acrescentaria ~25 mil linhas de terceiros ao repositório e risco de incompatibilidade com `-Werror -pedantic` em outra versão de compilador |
+| Hierarquia de classes de sensores | o enunciado diz explicitamente que não são exigidas hierarquias artificiais; `Medicao` com faixa configurável resolve |
+| ORM para a persistência | uma tabela só; o próprio material do curso diz que o projeto não precisa de ORM |
+| Chave estrangeira na tabela de histórico | não existe segunda entidade persistente; seria desenho sem uso |
+| `timestamp` como chave de deduplicação | ciclos rápidos compartilham o mesmo segundo |
+
+**Como foi validado:**
+
+1. `make test ETAPA=00`, `01`, `02` e `03` — 49 testes passando, incluindo os
+   testes de contrato fornecidos pelo docente, que não foram alterados.
+2. `make cobertura ETAPA=03` — relatórios gerados e lidos arquivo por arquivo;
+   as lacunas estão justificadas em `docs/MATRIZ_TESTES.md`.
+3. Teste de ponta a ponta com o executável real (`tests/autorais_integracao.py`):
+   planta → controlador → telemetria → entidade → SQLite → tela.
+4. Verificação manual do round-trip numérico: `dados/telemetria.json` comparado
+   campo a campo com `dados/planta.json`.
+5. Falha provocada de propósito: `planta.json` corrompido deve dar código de
+   saída diferente de zero e **não** sobrescrever a telemetria anterior.
+6. Um teste foi quebrado de propósito e restaurado, para confirmar que a suíte
+   realmente falha quando o resultado muda.
+7. Dois defeitos foram encontrados **durante** essa validação e corrigidos:
+   (a) os limites padrão de alarme documentados no README não eram verificados
+   por teste nenhum — mudá-los não quebrava nada; (b) a memória da
+   `PoliticaHisterese` não sobrevivia ao fim do processo em modo `--uma-vez`,
+   e a banda morta deixava de existir na prática. Os dois agora têm caso de
+   teste que falha se o comportamento regredir.
+8. Um terceiro defeito foi encontrado ao verificar que **cada etapa compila e
+   passa sozinha**: `telemetria.hpp` incluía `alarmes.hpp` apenas para usar o
+   tipo `Alarme`, o que fazia a camada de publicação depender da camada de
+   regras e impedia a etapa 01 de compilar sem um módulo da etapa 02. O tipo
+   foi movido para `controlador/alarme.hpp`. Os três portões
+   (`ETAPA=01`, `02`, `03`) foram verificados em clones limpos, em sequência:
+   15, 17 e 51 testes.
+
+9. Um quarto defeito apareceu ao executar a tela no caminho real, e nenhum teste
+   o pegaria: o **SQLite falha em pasta do Windows montada no Linux**
+   (`disk I/O error`, por falta de travamento de arquivo), enquanto os JSON do
+   contrato gravam normalmente. Os testes de SQLite usam diretório temporário,
+   que fica no sistema de arquivos nativo. Correções: `POO_BANCO` separado de
+   `POO_DADOS`, e a tela passou a mostrar o erro com a instrução do conserto em
+   vez de quebrar — com três testes autorais novos para isso.
+
+**Arquivos de terceiros não modificados:** `planta/`, `tools/`, `tests/test_*.py`,
+`exemplos/`, `Makefile`, `.github/`, `docs/CONTRATO.md`, `docs/TESTES.md`.
+O `README.md` original foi movido para `docs/README_DA_BASE.md`.
+
+---
+
+## (próximas sessões)
+
+| Data | Ferramenta | Pedido | Aceito / rejeitado | Validação | Commit |
+|---|---|---|---|---|---|
+| | | | | | |

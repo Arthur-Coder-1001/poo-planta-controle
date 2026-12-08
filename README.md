@@ -1,294 +1,417 @@
-# Planta, controlador e supervisório — starter de POO
+# Projeto final POO — planta, controlador e supervisório
 
-Repositório-base público: `rafaelrezo/poo-planta-controle`.
-Faça fork para desenvolver seu projeto. A planta de tanque é fornecida pronta;
-o controlador C++ e o Streamlit são esqueletos executáveis com comportamento
-incompleto identificado. A planta também pode ser usada isoladamente em aulas
-de arquivos, JSON, validação e tratamento de erros.
+Sistema de controle em três processos independentes que se comunicam por
+arquivos JSON locais. A planta Python é fornecida pelo docente; o controlador
+em C++ e o supervisório em Streamlit são o trabalho da equipe.
 
-Você começará executando a planta pronta, verá o arquivo criado e só depois
-desenvolverá os outros programas. Execute os comandos no terminal, na pasta
-que contém este README e o `Makefile`. Não é necessário usar Streamlit para
-começar a gerar ou ler os dados.
+O README original da base está em [`docs/README_DA_BASE.md`](docs/README_DA_BASE.md).
 
-```text
-Planta pronta -> planta.json -> seu controlador C++ -> telemetria.json -> sua tela
-     ^                                  |
-     +---------- comando_planta.json ----+
-```
+---
 
-## 1. O que já funciona
+## 1. Cenário
 
-| Parte | Estado inicial | Responsabilidade |
-|---|---|---|
-| `planta/simulador.py` | pronta, testada, biblioteca padrão Python | gerar leituras e aplicar comandos |
-| `controlador/main.cpp` | compila e informa que está incompleto | aquisição e controle a desenvolver |
-| `supervisor/app.py` | abre uma página inicial | supervisão a desenvolver |
-| `tools/enviar_comando.py` | pronto | teste manual de atuação, sem política automática |
-| `docs/CONTRATO.md` | fornecido | formato, autoria dos arquivos e regras de troca |
+Tanque didático com duas grandezas e dois atuadores.
 
-Não há algoritmo automático de controle fornecido. Tanque, nível e temperatura
-são um ponto de partida; outro contexto pode ser escolhido e documentado.
-O enunciado e os critérios de avaliação são distribuídos separadamente pelo docente.
-
-## 2. Fork e requisitos
-
-Use Python 3.12+, compilador C++17 e GNU Make (Linux, WSL ou ambiente equivalente).
-Primeiro faça fork pela interface do GitHub. Substitua `SEU_USUARIO` abaixo:
-
-```bash
-git clone https://github.com/SEU_USUARIO/poo-planta-controle.git
-cd poo-planta-controle
-git remote -v
-git switch -c projeto/00-ambiente
-make test ETAPA=00
-```
-
-Mantenha somente `origin`, apontando para seu fork. Abra todas as PRs da branch
-para a `main` do próprio fork. Não adicione `upstream` nem abra PR contra a base
-do professor. Preserve os commits iniciais e acrescente o trabalho da equipe.
-
-O comando compila o C++ com avisos tratados como erros e roda os testes da planta.
-Resultado esperado: `OK`. A etapa 00 confirma a infraestrutura, não o projeto pronto.
-Se aparecer `command not found`, confira se Python, g++ e Make estão instalados
-no terminal Linux/WSL que você está usando. `git remote -v` deve mostrar somente
-`origin`, com o endereço do seu fork nas linhas de leitura e escrita.
-
-## 3. Experimentar arquivos antes de implementar o controle
-
-### 3.1. Gerar uma primeira aquisição
-
-Na raiz do fork, execute este comando. Ele cria a pasta `dados` automaticamente,
-simula três ciclos e encerra; você não precisa interrompê-lo:
-
-```bash
-python3 -m planta.simulador --dados dados --passos 3 --intervalo 0 --seed 7
-```
-
-| Parte do comando | O que você está pedindo |
+| Item | Valor |
 |---|---|
-| `--dados dados` | salvar os arquivos na pasta `dados` |
-| `--passos 3` | executar três ciclos e encerrar |
-| `--intervalo 0` | executar sem esperar entre os ciclos |
-| `--seed 7` | repetir os sorteios ao repetir as mesmas condições |
+| Problema | manter nível e temperatura de um tanque dentro de faixas de operação |
+| Grandeza 1 | nível, tag `LT-01`, unidade `%`, faixa 0 a 100 |
+| Grandeza 2 | temperatura, tag `TT-01`, unidade `C`, faixa 0 a 100 |
+| Atuador 1 | bomba de enchimento, 0 a 100 % |
+| Atuador 2 | aquecedor, 0 a 100 % |
+| Objetivo de controle | nível em torno de 50 %, temperatura em torno de 26 C |
+| Estados do comando | emitido, confirmado, expirado, recusado |
+| Alarme `NIVEL_ALTO` | dispara quando nível **≥ 90 %** |
+| Alarme `TEMPERATURA_ALTA` | dispara quando temperatura **≥ 80 C** |
+| Diagnóstico `AQUISICAO_OBSOLETA` | dispara quando idade da aquisição **> 10 s** |
 
-A última linha começa com `ciclo=3`. Agora leia os dados gerados:
+### Limites do modelo
 
-```bash
-python3 tools/inspecionar.py --dados dados
-```
+A dinâmica é didática, sem calibração física. Por ciclo, a planta aplica
+`nível += 3·bomba/100 − 1 + ruído(±0,2)` e
+`temperatura += 1,5·aquecedor/100 − 0,04·(T−20) + ruído(±0,1)`,
+saturando em 0 e 100. Não há unidade de tempo real: um ciclo é um passo da
+simulação, e o intervalo de execução só regula a exibição. Os ganhos das
+políticas foram escolhidos para essa dinâmica e não representam sintonia de
+equipamento real.
 
-Em uma execução inicial com esses parâmetros e sem comandos de atuação, a saída é:
+---
 
-```text
-Ciclo: 3
-LT-01: 47.004 %
-TT-01: 24.25 C
-Comando confirmado: 0
-```
+## 2. Dependências e instalação
 
-`LT-01` identifica o nível e `TT-01`, a temperatura. O zero indica que nenhum
-comando foi aceito nesta sessão. A semente fixa reproduz as medições; o instante
-e a identificação da sessão mudam. Para ver a estrutura completa do arquivo:
-
-```bash
-python3 -m json.tool dados/planta.json
-```
-
-| Campo que você verá | Como usá-lo |
-|---|---|
-| `sessao` e `ciclo` | saber se é uma aquisição nova ou um arquivo já processado |
-| `timestamp` | mostrar quando a aquisição ocorreu e identificar dados antigos |
-| `leituras` | obter tag, valor, unidade e estado de cada medição |
-| `atuadores` | saber a atuação que a planta realmente aplicou |
-| `ultimo_comando` | conferir qual solicitação já foi aceita |
-
-O arquivo é um **snapshot**, uma fotografia do estado mais recente. Cada ciclo
-substitui o conteúdo anterior; três ciclos não significam três documentos no
-arquivo. O histórico será uma responsabilidade do projeto, em outro armazenamento.
-
-**Confira antes de continuar:** você consegue localizar o valor do nível e sua
-unidade no JSON, e explicar por que o arquivo termina no ciclo 3?
-
-### 3.2. Entender como seu código utilizará esses dados
-
-O controlador C++ deverá abrir `dados/planta.json`, validar seus campos e
-representar as medições nos objetos que você criar. Depois, sua política decidirá
-a atuação e publicará o comando. A telemetria validada será a entrada do Streamlit.
-O controlador recebe medições da planta; ele não precisa sorteá-las novamente.
-
-Execute o esqueleto atual:
-
-```bash
-make controlador
-```
-
-Ele mostra `CONTROLADOR INCOMPLETO`. Isso é esperado: ainda não lê a aquisição,
-não publica `telemetria.json` e não controla a planta. O teste da etapa 01
-mostrará o primeiro comportamento que falta implementar. O programa de inspeção
-fornecido serve para entender o arquivo; a aquisição em C++ é trabalho da equipe.
-
-### 3.3. Ver uma atuação mudar a planta
-
-Para observar atuação, execute a planta continuamente em um terminal:
-
-```bash
-make planta
-```
-
-Em outro terminal, na mesma raiz, envie um comando manual e inspecione o arquivo
-depois do próximo ciclo. Aguarde cerca de um segundo entre o envio e a inspeção:
-
-```bash
-python3 tools/enviar_comando.py --dados dados --bomba 100 --aquecedor 50
-python3 tools/inspecionar.py --dados dados
-```
-
-Confirme `ultimo_comando` e as novas atuações. Sem comandos novos, a atuação
-expira após 5 ciclos. Não execute o comissionador e o controlador automático
-simultaneamente: o arquivo de comando deve ter um único escritor. A planta pode
-ser encerrada com Ctrl+C. Cada reinício gera outra sessão e invalida comandos antigos.
-
-**O que observar:** a ferramenta informa o id enviado. Depois, `Comando confirmado`
-mostra esse id e o nível passa a subir enquanto a bomba está atuando. Se esperar
-sem enviar um id novo, a planta zera os atuadores após cinco ciclos. Isso ajuda a
-distinguir pedido escrito, pedido aceito e atuação expirada.
-
-## 4. Abrir o esqueleto Streamlit
+Requisitos: Python 3.12+, compilador C++17, GNU Make (Linux ou WSL).
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-dev.txt
+```
+
+### Dependências de C++
+
+**Nenhuma biblioteca externa.** Apenas a biblioteca padrão C++17
+(`<filesystem>`, `<chrono>`, `<optional>`, `<memory>`). O JSON é lido e escrito
+por um módulo próprio, `controlador/json.{hpp,cpp}` — a justificativa está na
+seção 6.
+
+---
+
+## 3. Como executar os três processos
+
+Abra três terminais, na raiz do repositório.
+
+```bash
+# 1. a planta (publica dados/planta.json a cada ciclo)
+make planta
+
+# 2. o controlador (lê a planta, decide, publica comando e telemetria)
+./build/controlador --dados dados --intervalo 1
+
+# 3. o supervisório (lê dados/telemetria.json)
 make supervisor PYTHON=.venv/bin/python
 ```
 
-A página inicial tem título, diretório e aviso de implementação incompleta.
-A equipe desenvolverá a leitura de `telemetria.json`, sem acesso direto à planta.
-A variável `POO_DADOS` pode escolher outro diretório para testes e demonstração.
-`requirements-dev.txt` instala também as ferramentas de cobertura; a planta
-isolada usa apenas a biblioteca padrão. Ao terminar de observar a página,
-encerre o comando de Streamlit com Ctrl+C no terminal onde o iniciou.
+Para compilar sem executar: `make build`.
 
-## 5. Incrementos e testes cumulativos
+### Variáveis de ambiente do supervisório
 
-Integre cada PR antes de abrir a branch seguinte. Parta da main atualizada e
-altere `ETAPA_ATUAL` no mesmo incremento, para que a CI da main mantenha as verificações.
-`make test` sem `ETAPA` lê esse arquivo; especificar `ETAPA=01`, por exemplo,
-permite testar a próxima etapa antes de integrá-la.
+| Variável | Padrão | Para quê |
+|---|---|---|
+| `POO_DADOS` | `dados` | diretório dos arquivos JSON do contrato |
+| `POO_BANCO` | `<POO_DADOS>/historico.sqlite3` | caminho do banco de histórico |
 
-| Branch | `ETAPA_ATUAL` | Comando local e da CI | Comportamento verificado |
+`POO_BANCO` existe separado porque a pasta de dados é o **contrato de
+integração** entre os três processos, enquanto o banco é **implantação**. E não
+é teoria: o SQLite precisa de travamento de arquivo, e uma pasta do Windows
+montada no Linux (`/mnt/c` no WSL) não oferece isso — ele falha com
+`disk I/O error` enquanto os JSON gravam normalmente. Nesse caso basta apontar
+`POO_BANCO` para um caminho nativo do Linux. Se o banco não abrir, a tela mostra
+o erro com essa instrução e mantém o estado atual visível, em vez de quebrar.
+
+### Parâmetros do controlador
+
+| Opção | Padrão | O que faz |
+|---|---|---|
+| `--dados DIR` | `dados` | diretório dos arquivos do contrato |
+| `--uma-vez` | desligado | executa um ciclo e encerra (modo usado pelos testes) |
+| `--politica NOME` | `histerese` | `histerese` ou `proporcional` |
+| `--intervalo SEG` | `1` | espera entre ciclos no modo contínuo |
+| `--limite-obsolescencia SEG` | `10` | idade máxima antes do alarme de obsolescência |
+
+Parâmetros das políticas (em `criarPolitica`, `controlador/politicas.cpp`):
+
+- histerese: liga a bomba em nível ≤ 45 %, desliga em ≥ 55 %; liga o aquecedor
+  em temperatura ≤ 24 C, desliga em ≥ 28 C;
+- proporcional: alvos 50 % e 26 C, ganho 5 (% de atuação por unidade de erro).
+
+### Prazos de dados antigos e recuperação
+
+São **dois prazos distintos**, e eles não se confundem:
+
+| Prazo | Conta | Quem reage | Onde se configura |
 |---|---|---|---|
-| `projeto/00-ambiente` | `00` | `make test ETAPA=00` | planta e build inicial |
-| `projeto/01-aquisicao` | `01` | `make test ETAPA=01` | anteriores + aquisição, falhas e testes autorais C++ |
-| `projeto/02-controle` | `02` | `make test ETAPA=02` | anteriores + comando e confirmação da planta |
-| `projeto/03-supervisor` | `03` | `make test ETAPA=03` | anteriores + tela e testes autorais Python |
-| `projeto/04-entrega` | `03` | `make test ETAPA=03` | regressão completa e casos autorais |
+| Timeout de atuação | **5 ciclos** sem id novo aceito | a planta zera os atuadores | `--timeout-comando` da planta |
+| Obsolescência | **10 segundos** de idade do timestamp | o controlador emite `AQUISICAO_OBSOLETA`; a tela marca o dado como antigo | `--limite-obsolescencia` |
 
-Na etapa 03, instale `requirements-dev.txt` e use
-`make test ETAPA=03 PYTHON=.venv/bin/python`; o ambiente ativo da CI já tem as
-dependências. `AppTest` verifica a tela sem iniciar servidor nem navegador.
+Recuperação da comunicação, sem reiniciar nada: o controlador em modo contínuo
+diagnostica a falha no `stderr` e tenta novamente no ciclo seguinte; se
+`dados/controlador_estado.json` for perdido ou corrompido, ele reconstrói a
+contagem de ids a partir do `ultimo_comando` publicado pela própria planta; se
+a planta reiniciar, a sessão muda e os ids antigos são descartados; se a
+telemetria ficar ilegível, a tela mostra erro e o último snapshot válido
+permanece no disco.
 
-As etapas 01–03 falham inicialmente porque o aluno ainda não implementou os
-comportamentos. A mensagem `Falta telemetria.json` orienta a primeira aquisição.
-O controlador deve aceitar `--dados DIRETORIO --uma-vez`; `--uma-vez` processa uma
-aquisição e encerra. A equipe também implementa o laço contínuo para a demonstração.
+Como os snapshots podem perder ciclos quando o consumidor é mais lento que o
+produtor, **o histórico não é garantidamente sem perdas** — ele registra os
+ciclos que a tela observou, não todos os que a planta produziu.
 
-Fluxo de uma etapa, após integrar a anterior:
+---
 
-```bash
-git switch main
-git pull --ff-only origin main
-git switch -c projeto/01-aquisicao
-make test ETAPA=01
+## 4. Contrato dos arquivos
+
+| Arquivo | Único escritor | Leitor |
+|---|---|---|
+| `dados/planta.json` | planta | controlador |
+| `dados/comando_planta.json` | controlador | planta |
+| `dados/telemetria.json` | controlador | supervisório |
+| `dados/controlador_estado.json` | controlador | controlador |
+
+O documento completo é [`docs/CONTRATO.md`](docs/CONTRATO.md). A tela nunca
+escreve na entrada da planta.
+
+### Extensões que acrescentamos à telemetria
+
+O envelope de origem é copiado campo por campo, preservando até o texto dos
+números. Acrescentamos:
+
+| Campo | Conteúdo |
+|---|---|
+| `alarmes` | lista exigida pelo contrato (`codigo`, `mensagem`, `severidade`) |
+| `atuacao_solicitada` | o que o controlador **pediu** neste ciclo, ou `null` |
+| `confirmacao` | `{confirmado, id_confirmado}` — se a planta aceitou o id anterior |
+| `idade_segundos` | idade da aquisição no instante da publicação |
+| `limite_obsolescencia_segundos` | limite usado no alarme de obsolescência |
+| `politica` | nome da política ativa |
+
+`atuadores` continua sendo a atuação **observada**. O contrato exige que
+observada e solicitada fiquem em campos distintos, e elas ficam.
+
+### O arquivo `controlador_estado.json`
+
+Escrito e lido **só** pelo controlador. É a memória que precisa sobreviver ao
+fim do processo, porque com `--uma-vez` o controlador morre a cada ciclo.
+
+| Campo | Para quê |
+|---|---|
+| `sessao` | detectar reinício da planta |
+| `ciclo_processado` | não emitir comando novo ao reler o mesmo ciclo |
+| `id_emitido` | não repetir id, mesmo com comando pendente de confirmação |
+| `politica` | saber a que política a memória abaixo pertence |
+| `memoria_politica` | estado interno da política, como pares nome → número |
+
+É um **cache, não a verdade**: se o arquivo faltar ou estiver corrompido, o
+controlador recomeça do `ultimo_comando` publicado pela própria planta.
+
+**Por que a política precisa persistir estado.** A `PoliticaHisterese` guarda
+se cada atuador está ligado — é isso que cria a banda morta. Com `--uma-vez`,
+um objeto novo nasce a cada ciclo sem essa informação, e a histerese
+degeneraria num comparador simples: ligaria em 44,6 %, desligaria em 46,5 %,
+ligaria de novo em 44,9 % — chaveando a cada ciclo, exatamente o que ela existe
+para evitar. Com a memória persistida o comportamento é o correto: liga uma vez
+perto de 45 % e só desliga perto de 55 %.
+
+A memória é exposta pela interface como `MemoriaPolitica`, um
+`map<string, double>`, para a política **não** conhecer JSON nem arquivo —
+quem traduz para o disco é o `EstadoControlador`. Política sem estado não paga
+por isso: as duas operações têm implementação padrão vazia, e a
+`PoliticaProporcional` não as redefine.
+
+Trocar `--politica` **não** restaura memória alheia: o `Controlador` só chama
+`restaurarMemoria` quando `estado.politica` é igual ao nome da política ativa.
+Um reinício da planta invalida ciclo e ids, mas preserva a memória da política,
+porque quem reiniciou foi o simulador e o estado do atuador continua valendo.
+
+---
+
+## 5. Diagrama de classes
+
+Em [`docs/UML.md`](docs/UML.md).
+
+As **decisões de projeto** estão reunidas em [`DECISOES.md`](DECISOES.md), no
+formato problema → escolha → alternativa descartada → evidência.
+
+---
+
+## 6. Modelagem, estratégias e padrões
+
+### Strategy — variação da política de controle
+
+`Politica` (`controlador/politica.hpp`) é a interface: destrutor virtual e
+`decidir(EstadoProcesso) -> Atuacao`. Duas implementações:
+
+| Política | Como calcula | Tem memória? | Por que existe |
+|---|---|---|---|
+| `PoliticaHisterese` | liga em 100 % no limite inferior, desliga em 0 % no superior, mantém a decisão dentro da banda | **sim** | sem banda morta, um valor oscilando em torno do alvo chavearia o atuador a cada ciclo |
+| `PoliticaProporcional` | `atuação = ganho · (alvo − medido)`, saturada em 0..100 | não | aproximação suave, sem o degrau do liga/desliga; em troca admite erro em regime |
+
+São algoritmos estruturalmente diferentes — uma é descontínua e com estado, a
+outra é contínua e sem estado — e produzem decisões diferentes para a mesma
+entrada (verificado em `tests/cpp/autorais_politicas.cpp`).
+
+A política recebe `EstadoProcesso`, um par de números, e **não** a aquisição
+inteira: ela não conhece JSON, arquivo nem sessão. A montagem é
+`criarPolitica(nome)`, que associa nome de configuração a objeto concreto e
+lança para nome desconhecido.
+
+**Alternativa mais simples que rejeitamos:** um `if` sobre um enum dentro do
+`Controlador`. Rejeitada porque cada política nova obrigaria a abrir e
+recompilar a classe que orquestra o ciclo, e porque a política com memória
+precisa de estado próprio, que não cabe num `if`.
+
+### Command — solicitação de atuação com identidade
+
+`ComandoAtuacao` (`controlador/comando.hpp`) representa a solicitação como
+objeto: `versao`, `sessao`, `id`, `atuadores`. O `EmissorComando` é o invocador;
+a planta, em outro processo, é o receptor.
+
+O ganho é a **identidade**: o `id` é o que permite reconhecer a confirmação
+depois. A escada é:
+
+```
+decidir → gravar o arquivo → ultimo_comando == id e atuadores aplicados → (ou) expirar
+decisão    solicitação        confirmação                                   motivo_seguro
 ```
 
-Depois de implementar, atualizar `ETAPA_ATUAL` e validar, faça commits pequenos,
-push para `origin` e abra a PR. A PR inclui saída local, link da CI do commit,
-explicação técnica, UML quando mudar e registro do uso de IA.
+**O que o padrão não resolve sozinho:** emitir não prova aplicação; o receptor
+pode recusar; a expiração conta ciclos, não segundos. Por isso a confirmação é
+lida do `planta.json` seguinte, nunca presumida da escrita.
 
-## 6. Testes que a equipe acrescenta
+**Alternativa mais simples que rejeitamos:** escrever os dois percentuais sem
+id. Rejeitada porque sem identidade seria impossível distinguir "a planta
+aplicou meu comando" de "a planta ainda está com o comando anterior", e reler o
+mesmo ciclo renovaria a atuação indefinidamente.
 
-Cada objeto que você criar precisa de testes que mostrem seu comportamento.
-Os contratos fornecidos não substituem os testes das suas classes e políticas.
-Para cada responsabilidade, escolha um caso comum, uma fronteira e uma falha
-quando aplicáveis. Verifique resultado e estado preservado; não apenas que o código executa.
+### Repository — isolamento do histórico
 
-| Código da equipe | Onde escrever os testes | Como serão executados |
+`RepositorioHistorico` (`supervisor/repositorio.py`) é um contrato em linguagem
+de domínio: `salvar`, `listar`, `contar`, `sessoes`. Não existe
+`executar_sql(texto)`. Duas implementações: `RepositorioMemoria` (testes de
+regra, sem arquivo) e `RepositorioSQLite` (todo o SQL do projeto está nela).
+`verificar_contrato` roda as mesmas checagens contra qualquer implementação.
+
+A tela chama apenas `listar` e `salvar`, e não contém SQL.
+
+**Alternativa mais simples que rejeitamos:** `sqlite3.connect` direto na tela.
+Rejeitada porque a tela passaria a conhecer nomes de tabela e coluna, e nenhum
+teste de histórico rodaria sem abrir o Streamlit.
+
+### Observer — considerado e não usado
+
+Avaliamos Observer para os alarmes e decidimos não usar, por três razões
+concretas: há um único destino estável para os alarmes (o `telemetria.json`),
+e nesse caso uma chamada direta é mais clara; a notificação do Observer é
+síncrona e dentro de um processo, e **não atravessa fronteira de processo**, que
+é exatamente onde nossos alarmes precisam chegar; e o requisito de dois padrões
+já está atendido por Strategy, Command e Repository, com necessidade
+demonstrada. Usar Observer aqui seria estrutura sem problema a resolver.
+
+### Por que `Alarme` mora num módulo separado das regras
+
+`controlador/alarme.hpp` contém apenas o tipo de dado `Alarme` (código,
+mensagem, severidade), que faz parte do contrato da telemetria.
+`controlador/alarmes.hpp` contém as **regras** — `AvaliadorAlarmes` e
+`LimitesAlarme`.
+
+A separação não é estética: enquanto o tipo morava junto das regras, a
+telemetria dependia do avaliador, e **publicar** dependia de **decidir** — duas
+responsabilidades que a tabela de limites do enunciado separa. Na prática isso
+impedia a etapa 01 de compilar sozinha, porque a telemetria arrastava consigo
+um módulo da etapa 02. Hoje os dois dependem do tipo, e nenhum depende do
+outro.
+
+### Encapsulamento, composição, herança e polimorfismo
+
+- **Encapsulamento:** `Medicao` mantém a invariante de faixa; estado privado,
+  consulta `const`, e a validação mora nas operações que mudam o estado.
+  `RegistroAquisicao` valida em `__post_init__` e é `frozen`.
+- **Composição:** `Controlador` *tem uma* `Politica`, *tem um* `AvaliadorAlarmes`,
+  *tem um* `EmissorComando` e *usa um* `Relogio`.
+- **Herança e polimorfismo:** aparecem exatamente onde há substituição real —
+  `Politica` → duas políticas, e `RepositorioHistorico` → duas implementações.
+  Não criamos hierarquia de sensores artificial.
+
+### Tratamento de erro: recusa contra falha
+
+Distinção usada em todo o projeto:
+
+| Situação | Mecanismo | Por quê |
 |---|---|---|
-| classes C++ em `controlador/` | `tests/cpp/autorais_*.cpp`, com um `main` por arquivo | o Makefile compila e o runner executa os binários |
-| objetos Python do supervisor/persistência | `tests/autorais_*.py`, usando `unittest` | o runner descobre e executa os casos |
+| valor fora da faixa numa atualização | `Medicao::atualizar` devolve `false`, estado anterior preservado | existe estado válido anterior a manter |
+| aquisição que não pode ser aceita | lança `FalhaAquisicao` | não existe leitura nenhuma; devolver zero seria ambíguo, porque zero é um nível válido |
 
-O Makefile encontra arquivos `.cpp` dentro de `controlador/` e liga os objetos
-de implementação aos testes, sem incluir o `main.cpp` do aplicativo. Classes
-definidas em `.hpp` também podem ser incluídas pelos testes. Separe a lógica de
-domínio da função `main`, para testá-la sem iniciar o programa completo.
+As três causas de falha são tipos distintos, para o diagnóstico dizer o que de
+fato houve: `ErroArquivo` (não deu para ler), `ErroJson` (não é JSON) e
+`FalhaAquisicao` (é JSON, mas não cumpre o contrato).
 
-Desde a etapa 01, o comando exige ao menos um executável de teste autoral C++;
-na etapa 03, exige também casos autorais Python. Essa checagem confirma registro
-e execução, sem provar que todas as classes foram cobertas. A matriz de testes
-e a revisão do código complementam a automação.
+### Por que um módulo JSON próprio
 
-Comece pelo [guia de testes de objetos](docs/TESTES.md), com exemplos completos,
-saídas esperadas e um exercício de provocar e corrigir uma falha. Depois rode:
+A aula 04 do curso usa `nlohmann/json`. Optamos por um módulo próprio de
+~500 linhas por três motivos: o contrato usa um subconjunto pequeno de JSON;
+zero dependência externa a instalar ou versionar; e todo o código precisa ser
+explicável na defesa.
+
+Há um ganho técnico concreto: nosso `Json` guarda o **texto original** de cada
+número (o lexema). Como a telemetria precisa "preservar a origem da aquisição",
+republicar o texto original garante que `63.25` volte exatamente como `63.25`,
+sem depender de formatação de ponto flutuante.
+
+**Limitações conhecidas** do módulo: não trata pares *surrogate* em `\u`; não
+valida zeros à esquerda como o JSON estrito; e não impõe limite de
+profundidade de aninhamento. Nenhuma delas é alcançada pelo contrato.
+
+---
+
+## 7. Testes
 
 ```bash
 make test ETAPA=03 PYTHON=.venv/bin/python
 make cobertura ETAPA=03 PYTHON=.venv/bin/python
 ```
 
-Na primeira linha, procure os nomes dos seus testes, além dos testes fornecidos.
-A segunda recompila C++ com instrumentação, repete os mesmos testes e produz:
+Resultado atual: **54 testes, 8 executáveis autorais C++ e 35 casos autorais
+Python**, todos passando.
 
-- `build/relatorios/cpp/index.html`: linhas e ramificações do controlador C++;
-- `build/relatorios/python/index.html`: linhas e ramificações do Python;
-- `build/relatorios/LEIA-ME.md`: etapa e resultado da execução medida.
+A matriz de casos (objeto, requisito, caso, resultado esperado, teste, lacuna)
+está em [`docs/MATRIZ_TESTES.md`](docs/MATRIZ_TESTES.md).
 
-Abra os HTMLs localmente no navegador. Localize suas classes e métodos e encontre
-os caminhos não executados. No relatório Python, separe a planta pronta dos
-objetos escritos pela equipe: o percentual total da planta não demonstra que
-o seu código foi testado. Na base inicial, C++ pode aparecer com 0% e Streamlit
-com 0%, pois esses comportamentos ainda não foram implementados nem exercitados.
+### Cobertura — leitura honesta
 
-Na demonstração, rode `make test`, mostre seus casos passando e explique uma
-lacuna do relatório e como investigá-la. Uma condição pode executar e produzir
-resultado errado; por isso cobertura alta precisa acompanhar verificações de
-resultado. Não há percentual mínimo arbitrário nem promessa de qualidade por
-uma métrica isolada. A CI também gera os relatórios, disponíveis como artefato
-`cobertura` da execução correspondente ao commit.
+| | Linhas | Ramificações | Funções |
+|---|---|---|---|
+| C++ (`controlador/`) | **90,4 %** | 52,5 % | 96,7 % |
+| Python (`supervisor/`) | **93,2 %** | — | — |
 
-Mantenha no README da sua entrega uma matriz com **objeto/método, comportamento,
-teste, caso comum/fronteira/falha e lacuna conhecida**. Preserve as regressões
-anteriores ao acrescentar os casos da nova etapa.
+Relatórios: `build/relatorios/cpp/index.html` e
+`build/relatorios/python/index.html`.
 
-Os testes fornecidos verificam contratos observáveis e integração básica. Eles
-não provam a correção do controle, a aplicação de padrões, a qualidade da UML,
-a persistência nem o entendimento da equipe. Essas evidências dependem dos
-testes autorais, da inspeção do diff e da defesa. Workflows e testes são visíveis
-e editáveis no fork; CI verde não substitui a revisão técnica.
+Cobertura mede execução, não correção: uma linha executada por um teste que não
+verifica o resultado conta igual. As lacunas e suas justificativas estão na
+matriz; as principais são `main.cpp` (63,4 % — o laço contínuo e a interpretação
+de argumentos não são exercitados pelos testes, que usam `--uma-vez`) e os
+ramos de erro de escrita em `arquivo.cpp` (80,8 % — exigiriam simular disco
+cheio ou permissão negada).
 
-## 7. Padrões e organização
+A baixa cobertura de ramificações em C++ (52,5 %) é esperada e não indica teste ausente:
+o `gcov` conta como ramo cada caminho implícito de exceção gerado pelo
+compilador, inclusive os que o código não pode tomar.
 
-O controlador concentra as decisões de controle; serialização, arquivos e tela
-ficam em fronteiras próprias. Justifique os padrões a partir do problema.
+---
 
-| Técnica/Padrão | Melhor uso | Esforço | Entregável | Limitação |
-|---|---|---|---|---|
-| Strategy | trocar a política mantendo a aquisição | médio | interface e políticas testadas | exige justificar as variações |
-| Command | representar atuações e seus ids | médio | solicitação verificável | não garante aplicação pela planta |
-| Repository | separar histórico e apresentação | médio | persistência testável | exige contrato de consulta |
-| Observer | notificar mudanças e alarmes | médio | notificações desacopladas | pode duplicar eventos se mal usado |
+## 8. Persistência
 
-Comece com Strategy quando variar a política; use Command se a solicitação de
-atuação precisar de identidade e rastreio. Para histórico, considere Repository.
-O esqueleto não determina sua hierarquia de classes.
+Tabela única `aquisicoes`, com **chave primária composta `(sessao, ciclo)`**.
+O `timestamp` não é chave, porque ciclos rápidos podem compartilhar o mesmo
+segundo. `CHECK` em nível, temperatura e atuadores (0 a 100).
 
-## 8. Diagnóstico
+Deduplicação: `INSERT ... ON CONFLICT (sessao, ciclo) DO NOTHING` e
+`cursor.rowcount`. Repetir a **mesma** aquisição devolve `False` (a tela só
+atualizou). Repetir a chave com **conteúdo diferente** levanta
+`RegistroConflitante`, porque isso indica defeito e não atualização de tela.
 
-- Arquivo ausente: execute a planta e confirme o diretório de trabalho.
-- Comando rejeitado: confira sessão, id, chaves e percentuais no contrato.
-- Atuadores voltam a zero: a validade é contada em ciclos; gere comandos novos
-  somente após novas aquisições e respeite o intervalo da planta.
-- Dados repetidos: sessão/ciclo identificam o snapshot; não duplique o histórico.
-- Biblioteca JSON C++ ausente: documente sua escolha e instalação no README e CI.
+Por que isso é necessário: o Streamlit reexecuta o script inteiro a cada
+interação. A proteção contra duplicata fica no banco — `session_state` e cache
+ajudam a exibição, mas não substituem a chave primária.
 
-Consulte [o contrato completo](docs/CONTRATO.md) antes de alterar a comunicação.
+Exportação CSV em `exportar_csv`, a partir dos registros **consultados**.
+
+**Limitação:** uma sessão é texto e não estabelece cronologia; comparar duas
+sessões no tempo exigiria guardar também um instante UTC de abertura.
+
+---
+
+## 9. Divisão de trabalho
+
+> **A PREENCHER PELA DUPLA ANTES DA ENTREGA.** Registre quem fez o quê, com
+> referência aos commits e às PRs. Se o trabalho for individual, registre isso.
+
+| Integrante | Responsabilidade principal | Revisou |
+|---|---|---|
+| | | |
+| | | |
+
+O uso de IA está registrado em [`AI_LOG.md`](AI_LOG.md).
+
+---
+
+## 10. Limitações do trabalho
+
+1. O histórico registra os ciclos que a tela observou, não todos os que a
+   planta produziu: snapshots perdem ciclos quando o consumidor é mais lento.
+2. A escrita atômica garante documento inteiro num sistema de arquivos local;
+   não há transação entre arquivos nem durabilidade garantida após queda.
+3. A obsolescência compara relógios de parede; máquinas diferentes exigiriam
+   relógios sincronizados.
+4. As políticas não foram sintonizadas para equipamento real, e o estado seguro
+   (zerar atuadores) é didático — num equipamento real o estado seguro depende
+   do processo.
+5. Não há TCP, autenticação, múltiplos usuários nem comando manual pela tela.
+6. O módulo JSON cobre o subconjunto do contrato (ver seção 6).
