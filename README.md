@@ -359,9 +359,11 @@ está em [`docs/MATRIZ_TESTES.md`](docs/MATRIZ_TESTES.md).
 | C++ (`controlador/`) | **91,0 %** (854/938) | 53,3 % | 96,8 % |
 | Python (`supervisor/`) | **94,5 %** (345/365) | 89,5 % (77/86) | — |
 
-Os números de C++ são do g++ 15. Com o g++ 13 da CI (Ubuntu 24.04) a medição
-dá 91,2 % das linhas e 53,4 % das ramificações, porque cada compilador gera
-ramos e linhas um pouco diferentes.
+Os números de C++ são do g++ 15, o mesmo compilador da CI (`ubuntu-latest`,
+hoje Ubuntu 26.04 com g++ 15.2), e a CI mediu exatamente esses valores.
+Numa cópia limpa compilada com o g++ 13 a medição dá 91,2 % das linhas e
+53,4 % das ramificações, porque cada compilador gera ramos e linhas um pouco
+diferentes.
 
 O total Python que o `coverage` imprime (94 %) inclui a planta do professor;
 a linha acima conta só o código autoral, porque o enunciado proíbe usar a

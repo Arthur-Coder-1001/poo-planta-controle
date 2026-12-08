@@ -32,7 +32,9 @@ Arquivos do professor continuam intactos. Depois da Parte 9, no WSL com o venv
 (`requirements-dev.txt`), `make test ETAPA=03` passou inteiro (8 executáveis C++,
 60 testes Python, incluindo os de Streamlit) e `make cobertura ETAPA=03` também
 (números na tabela "Cobertura medida" abaixo). Os mesmos passos da CI passaram
-numa cópia limpa compilada com o g++ 13 (o da CI). Não conferido: Python 3.12.
+numa cópia limpa compilada com o g++ 13. Na CI do fork (`ubuntu-latest`, que é
+Ubuntu 26.04 com g++ 15.2, e Python 3.12.16) os 60 testes e a cobertura
+passaram em 08/12, com os mesmos números da tabela.
 
 ## Como retomar
 
@@ -269,8 +271,8 @@ Material de defesa. Os três apareceram ao **tentar quebrar** o próprio código
 
 ## O que ainda depende do aluno
 
-1. **PR de `projeto/04-entrega` para a `main` do próprio fork**, com o link da
-   CI (o Actions foi ativado no fork em 08/12) e a revisão do colega na PR.
+1. **Revisão do colega na PR de `projeto/04-entrega` para a `main` do fork e o
+   merge.** A PR foi aberta em 08/12 com o link da CI, e a CI passou.
 2. **Tabela final do `AI_LOG.md`** — uma linha para cada nova sessão de IA.
 3. **Preparar a entrevista individual** (65 % da nota): explicar o código e
    prever o efeito de uma mudança pequena nos testes.
