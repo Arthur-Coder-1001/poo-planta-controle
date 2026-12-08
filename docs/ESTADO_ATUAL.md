@@ -39,10 +39,9 @@ numa cópia limpa compilada com o g++ 13 (o da CI). Não conferido: Python 3.12.
 Leia nesta ordem antes de mexer em qualquer código:
 
 1. `README.md` — cenário, contrato, padrões e **as alternativas descartadas**
-2. `docs/GUIA_DEFESA.md` — as perguntas de arguição e os 6 exercícios de "mudar e prever"
-3. `docs/MATRIZ_TESTES.md` — o que cada teste verifica e as lacunas justificadas
-4. `AI_LOG.md` — o que foi aceito, rejeitado e por quê
-5. Este arquivo — onde o desenvolvimento parou
+2. `docs/MATRIZ_TESTES.md` — o que cada teste verifica e as lacunas justificadas
+3. `AI_LOG.md` — o que foi aceito, rejeitado e por quê
+4. Este arquivo — onde o desenvolvimento parou
 
 **Regra de ouro:** nenhum arquivo do professor é modificado. São dele e ficam
 intactos: `planta/`, `tools/`, `tests/test_*.py`, `exemplos/`, `Makefile`,
@@ -217,7 +216,6 @@ mesmo (`17:51:14Z`). Ciclos distintos, segundo idêntico.
 | `docs/UML.md` — diagrama de classes e sequência | pronto |
 | `docs/MATRIZ_TESTES.md` — caso por objeto + lacunas justificadas | pronto |
 | `AI_LOG.md` — aceito, rejeitado, validação | pronto |
-| `docs/GUIA_DEFESA.md` — material de estudo do aluno (não é entrega) | pronto |
 | Seção 9 do README (divisão de trabalho) | preenchida em 08/12: desenvolvimento por Arthur Goulart, revisão por Arthur |
 | Commits e PRs | o projeto entrou na `main` num commit só (`a47401d`); as branches 00 a 03 não existem, e a seção 9 do README explica isso. A revisão entra pela PR de `projeto/04-entrega` |
 
@@ -273,6 +271,6 @@ Material de defesa. Os três apareceram ao **tentar quebrar** o próprio código
 
 1. **PR de `projeto/04-entrega` para a `main` do próprio fork**, com o link da
    CI (o Actions foi ativado no fork em 08/12) e a revisão do colega na PR.
-2. ~~Seção 9 do README~~ — preenchida em 08/12.
-3. **Tabela final do `AI_LOG.md`** — sessões de IA seguintes.
-4. **Estudar pelo `docs/GUIA_DEFESA.md`** e fazer os 6 exercícios.
+2. **Tabela final do `AI_LOG.md`** — uma linha para cada nova sessão de IA.
+3. **Preparar a entrevista individual** (65 % da nota): explicar o código e
+   prever o efeito de uma mudança pequena nos testes.

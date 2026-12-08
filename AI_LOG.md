@@ -3,10 +3,10 @@
 Exigência do enunciado: data, ferramenta, pedido, o que foi aceito ou
 rejeitado, justificativa técnica e como foi validado.
 
-> **ATENÇÃO DA DUPLA:** complete a coluna de validação com o que **vocês**
-> conferiram, e acrescente uma linha para cada sessão de IA que usarem a partir
-> de agora. Cada integrante precisa saber explicar 100 % do código, inclusive
-> o gerado por IA — delegar a geração não transfere a responsabilidade técnica.
+São duas sessões: o desenvolvimento (26/11), feito por Arthur Goulart, e a
+revisão (08/12), feita por Arthur, registrada uma linha por parte na tabela do
+fim. Os dois integrantes respondem por todo o código entregue, inclusive o
+gerado por IA: delegar a geração não transfere a responsabilidade técnica.
 
 ---
 
@@ -86,7 +86,7 @@ O `README.md` original foi movido para `docs/README_DA_BASE.md`.
 
 ---
 
-## (próximas sessões)
+## 2026-12-08 — Claude Code (revisão, uma linha por parte)
 
 | Data | Ferramenta | Pedido | Aceito / rejeitado | Validação | Commit |
 |---|---|---|---|---|---|
@@ -100,3 +100,4 @@ O `README.md` original foi movido para `docs/README_DA_BASE.md`.
 | 2026-12-08 | Claude Code (Opus 5.5) | Parte 8 (`app.py`): comentar e conferir a tela contra o requisito 8 e o contrato (idade e origem) | aceito: comentários; idade calculada pelo relógio da tela e origem da aquisição visível | `AppTest` com snapshot de 1 hora antes (“0s”, sem aviso) e depois (“3601s”, aviso de obsolescência, origem visível); 9 testes de tela no Windows; `make test` no WSL | Parte 8 |
 | 2026-12-08 | Claude Code (Opus 5.5) | Parte 9 (documentação e revisão final): instalar as ferramentas de teste, rodar a suíte inteira e conferir o trabalho contra o enunciado e os módulos | aceito: matriz, UML e estado atualizados; números de cobertura e limitações do JSON que estavam desatualizados no README, DECISOES e guia | `make test` nas etapas 00, 01, 02 e 03 (50, 53, 55 e 57 testes) e `make cobertura ETAPA=03` no WSL com venv; planta e controlador reais com as duas políticas, falha com JSON quebrado (saída 1, telemetria preservada) e reinício da planta | Parte 9 |
 | 2026-12-08 | Claude Code (Opus 5.5) | revisão final: imitar a CI (g++ 13, cópia limpa) e demonstrar os três processos com a tela no navegador | aceito: a tela relê a telemetria a cada 1 s (`@st.fragment(run_every=1.0)`, módulo 02) e o diagnóstico `AQUISICAO_OBSOLETA` deixa de ser gravado no histórico (DECISOES, defeitos 16 e 17); rejeitado: mexer no controlador por confirmações intermitentes vistas uma vez após religar a planta, porque não foi possível reproduzir | 3 testes novos falhando antes e passando depois; `make test` nas etapas 00 a 03 (53, 56, 58, 60) e `make cobertura`; cópia limpa com g++ 13; no navegador, ciclo 13 → 19 sem recarregar e planta parada sem conflito. Python 3.12 não conferido | revisão final |
+| 2026-12-08 | Claude Code (Opus 5.5) | preparar o repositório para a entrega | aceito: seção 9 do README (divisão de trabalho, ditada pelo aluno), remoção do aviso de modelo deste arquivo e retirada do repositório de dois materiais de estudo (`PASSO_A_PASSO.md` e `docs/GUIA_DEFESA.md`), que não são entregáveis | `make test ETAPA=03` depois das mudanças; busca por referências aos arquivos retirados | entrega |
