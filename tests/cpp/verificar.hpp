@@ -7,6 +7,14 @@
 // Apoio minimo para os testes autorais, no mesmo estilo do exemplo
 // exemplos/testes/autorais_medicao.cpp: sem framework, so uma verificacao que
 // lanca com mensagem clara. O main do teste devolve 0 em sucesso.
+//
+// Como um teste C++ deste projeto funciona: cada tests/cpp/autorais_*.cpp e
+// um programa com main proprio. O Makefile compila esse main junto com as
+// classes do controlador (sem o main.cpp do aplicativo) e tools/testar.py
+// executa o binario. Codigo de saida 0 = passou; diferente de 0 = falhou.
+
+// Se a condicao for falsa, lanca excecao com a mensagem. O try/catch do main
+// do teste captura, imprime "FALHOU: <mensagem>" e devolve 1.
 inline void verificar(bool condicao, const char* mensagem) {
     if (!condicao) {
         throw std::runtime_error(mensagem);

@@ -406,6 +406,7 @@ aqui porque o processo importa tanto quanto o resultado.
 | 2 | A histerese **não funcionava entre processos**: com `--uma-vez` o processo morre a cada ciclo e levava a memória da política com ele, então o atuador chaveava a cada dois ciclos — o oposto do que uma banda morta promete | o teste de unidade **passava**; só rodar o sistema real por 16 ciclos revelou | memória da política persistida em `controlador_estado.json`, exposta pela interface como `map<string,double>` para a política não conhecer JSON |
 | 3 | `lerTexto` aceitava um diretório e devolvia conteúdo vazio; o erro aparecia depois como "JSON inválido", apontando para o lugar errado | o teste novo do módulo `arquivo` reprovou | recusa explícita com `ErroArquivo` |
 | 4 | O SQLite falha em pasta do Windows montada no Linux, e a tela quebrava com rastro de pilha | executando a tela no caminho real, não em diretório temporário | `POO_BANCO` configurável e tratamento do erro na tela |
+| 5 | `interpretarInstanteUtc` aceitava timestamps fora do formato do contrato: `2026-02-31` (virava 3 de março), `2026-1-1T0:0:0Z`, espaço antes e lixo depois do `Z` | revisão de 08/12: sonda com entradas "quase válidas" que o teste não cobria | verificação de ida e volta (o texto formatado de volta precisa ser idêntico ao recebido) e seis casos novos em `autorais_relogio.cpp` |
 
 **O defeito 2 é o mais instrutivo**, e vale a comparação:
 
