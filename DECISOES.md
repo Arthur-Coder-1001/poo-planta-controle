@@ -407,6 +407,7 @@ aqui porque o processo importa tanto quanto o resultado.
 | 3 | `lerTexto` aceitava um diretório e devolvia conteúdo vazio; o erro aparecia depois como "JSON inválido", apontando para o lugar errado | o teste novo do módulo `arquivo` reprovou | recusa explícita com `ErroArquivo` |
 | 4 | O SQLite falha em pasta do Windows montada no Linux, e a tela quebrava com rastro de pilha | executando a tela no caminho real, não em diretório temporário | `POO_BANCO` configurável e tratamento do erro na tela |
 | 5 | `interpretarInstanteUtc` aceitava timestamps fora do formato do contrato: `2026-02-31` (virava 3 de março), `2026-1-1T0:0:0Z`, espaço antes e lixo depois do `Z` | revisão de 08/12: sonda com entradas "quase válidas" que o teste não cobria | verificação de ida e volta (o texto formatado de volta precisa ser idêntico ao recebido) e seis casos novos em `autorais_relogio.cpp` |
+| 6 | O analisador JSON aceitava entradas proibidas pela especificação (zero à esquerda `01`, quebra de linha crua dentro de texto, chave repetida, inteiro além de 64 bits virando outro número) e um `planta.json` com 200 mil `[` **derrubava o controlador** com *segmentation fault* | revisão de 08/12: sonda com entradas inválidas fora dos testes existentes | limite de profundidade (64, com contador RAII), recusa explícita de cada caso e casos novos em `autorais_json.cpp`; o controlador passa a sair com diagnóstico e código diferente de zero |
 
 **O defeito 2 é o mais instrutivo**, e vale a comparação:
 
