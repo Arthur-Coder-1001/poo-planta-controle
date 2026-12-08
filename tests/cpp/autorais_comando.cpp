@@ -1,4 +1,5 @@
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 
 #include "arquivo.hpp"
@@ -190,6 +191,21 @@ int main() {
                       "sessao nova nao deveria apagar a memoria da politica");
             verificar(comMemoria.nomePolitica == "histerese",
                       "sessao nova nao deveria apagar o nome da politica");
+
+            // FRONTEIRA DE 64 BITS: ultimo_comando no maior long long nao tem
+            // sucessor. O ciclo falha com erro, sem somar 1 (estouro e
+            // comportamento indefinido) e sem gravar comando.
+            const std::string antes = lerTexto(arquivoComando);
+            EstadoControlador limite;
+            verificarLanca<std::runtime_error>(
+                [&] {
+                    emissor.emitir(
+                        aquisicaoDe(1, std::numeric_limits<long long>::max(), "s64"),
+                        atuacao, limite);
+                },
+                "ids esgotados deveriam lancar em vez de estourar");
+            verificar(lerTexto(arquivoComando) == antes,
+                      "ids esgotados nao deveriam gravar comando");
         }
 
         std::cout << "OK: Comando - formato, identidade, nao renovacao, reinicio de sessao\n";

@@ -1,16 +1,21 @@
+// comando.cpp -- ComandoAtuacao, EstadoControlador e EmissorComando.
+
 #include "comando.hpp"
 
-#include <algorithm>
-#include <cmath>
+#include <algorithm>   // std::max
+#include <cmath>       // std::isfinite
+#include <limits>      // std::numeric_limits: maior long long
 #include <sstream>
 #include <stdexcept>
-#include <utility>
+#include <utility>     // std::move
 
-#include "arquivo.hpp"
+#include "arquivo.hpp"   // lerTexto, gravarAtomico
 
 namespace controlador {
 namespace {
 
+// Uma casa decimal, igual a telemetria: o que vai no comando e exatamente o
+// que aparece em "atuacao_solicitada", entao solicitado e observado batem.
 Json numeroComUmaCasa(double valor) {
     std::ostringstream saida;
     saida.setf(std::ios::fixed);
@@ -21,6 +26,8 @@ Json numeroComUmaCasa(double valor) {
 
 }  // namespace
 
+// Construtor com invariante: id positivo, sessao preenchida, atuacao finita
+// entre 0 e 100 (as mesmas regras que a planta usa para aceitar o comando).
 ComandoAtuacao::ComandoAtuacao(long long id, std::string sessao, double bomba,
                                double aquecedor)
     : id_(id), sessao_(std::move(sessao)), bomba_(bomba), aquecedor_(aquecedor) {
@@ -30,6 +37,7 @@ ComandoAtuacao::ComandoAtuacao(long long id, std::string sessao, double bomba,
     if (sessao_.empty()) {
         throw std::invalid_argument("comando exige a sessao da planta");
     }
+    // Lambda: uma funcaozinha local usada duas vezes logo abaixo.
     const auto valida = [](double valor) {
         return std::isfinite(valor) && valor >= 0.0 && valor <= 100.0;
     };
@@ -49,6 +57,10 @@ Json ComandoAtuacao::paraJson() const {
                         {"aquecedor", numeroComUmaCasa(aquecedor_)}})}});
 }
 
+// Le a memoria do disco campo a campo. Campo ausente ou com tipo errado fica
+// com o valor padrao; arquivo ausente ou JSON quebrado devolve memoria vazia.
+// Nunca lanca: perder a memoria so faz o controlador recomecar pelo
+// ultimo_comando da planta.
 EstadoControlador EstadoControlador::carregar(const std::string& caminho) {
     EstadoControlador estado;
     try {
@@ -83,12 +95,14 @@ EstadoControlador EstadoControlador::carregar(const std::string& caminho) {
         // informa o ultimo_comando aceito e a reconciliacao usa esse numero.
         return EstadoControlador{};
     }
+    // Numero negativo nao faz sentido aqui: descarta a memoria inteira.
     if (estado.cicloProcessado < 0 || estado.idEmitido < 0) {
         return EstadoControlador{};
     }
     return estado;
 }
 
+// Grava a memoria de forma atomica. A memoria da politica sai com 3 casas.
 void EstadoControlador::salvar(const std::string& caminho) const {
     std::vector<Json::Campo> memoria;
     for (const auto& par : memoriaPolitica) {
@@ -137,8 +151,15 @@ std::optional<ComandoAtuacao> EmissorComando::emitir(
 
     // 3. O proximo id tem de ser maior que tudo que ja circulou: o que a
     //    planta confirmou e o que emitimos e ainda pode estar pendente.
-    const long long proximo =
-        std::max(aquisicao.ultimoComando(), estado.idEmitido) + 1;
+    //    Ex.: planta confirmou 1, nos ja emitimos 2 (ainda nao lido) -> 3.
+    //    Se o maior id ja e o ultimo numero de 64 bits, nao existe proximo:
+    //    o ciclo falha com erro em vez de somar 1 e estourar (estouro de
+    //    inteiro com sinal e comportamento indefinido em C++).
+    const long long maior = std::max(aquisicao.ultimoComando(), estado.idEmitido);
+    if (maior == std::numeric_limits<long long>::max()) {
+        throw std::runtime_error("ids de comando esgotados nesta sessao");
+    }
+    const long long proximo = maior + 1;
 
     const ComandoAtuacao comando(proximo, aquisicao.sessao(), atuacao.bomba,
                                  atuacao.aquecedor);

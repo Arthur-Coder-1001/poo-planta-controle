@@ -1,3 +1,5 @@
+// alarmes.cpp -- aplica as regras de alarme a uma aquisicao.
+
 #include "alarmes.hpp"
 
 #include <sstream>
@@ -5,6 +7,7 @@
 namespace controlador {
 namespace {
 
+// Formata o numero com uma casa para a mensagem: 90 -> "90.0".
 std::string comUmaCasa(double valor) {
     std::ostringstream saida;
     saida.setf(std::ios::fixed);
@@ -15,10 +18,13 @@ std::string comUmaCasa(double valor) {
 
 }  // namespace
 
+// Cada regra e independente: varios alarmes podem estar ativos ao mesmo tempo.
+// O avaliador nao guarda estado; a mesma aquisicao gera sempre a mesma lista.
 std::vector<Alarme> AvaliadorAlarmes::avaliar(const Aquisicao& aquisicao,
                                               std::int64_t idadeSegundos) const {
     std::vector<Alarme> alarmes;
 
+    // Regra 1: nivel alto (risco de transbordar). Fronteira: >= nivelAlto.
     const Medicao* nivel = aquisicao.porTipo("nivel");
     if (nivel != nullptr && nivel->valor() >= limites_.nivelAlto) {
         alarmes.push_back(Alarme{
@@ -28,6 +34,7 @@ std::vector<Alarme> AvaliadorAlarmes::avaliar(const Aquisicao& aquisicao,
             "alta"});
     }
 
+    // Regra 2: temperatura alta (superaquecimento). Fronteira: >= temperaturaAlta.
     const Medicao* temperatura = aquisicao.porTipo("temperatura");
     if (temperatura != nullptr &&
         temperatura->valor() >= limites_.temperaturaAlta) {
@@ -40,6 +47,7 @@ std::vector<Alarme> AvaliadorAlarmes::avaliar(const Aquisicao& aquisicao,
 
     // Diagnostico de aquisicao obsoleta. Separado dos alarmes de processo
     // porque nao fala do tanque, fala da comunicacao.
+    // Fronteira: idade > limite (exatamente no limite ainda e aceitavel).
     if (idadeSegundos > limites_.idadeMaximaSegundos) {
         alarmes.push_back(Alarme{
             "AQUISICAO_OBSOLETA",
